@@ -7,6 +7,10 @@ import React, {
 import ReactMarkdown from "react-markdown"
 import remarkGfm from "remark-gfm"
 import { apiFetch } from "../services/api"
+import { speakText, stopSpeaking } from "../services/speech"
+import { readMusicPreferenceConfig, resolveMusicServiceFromCommand } from "../services/preferences"
+import { parseMusicCommand } from "../services/voiceMusic"
+import { executeAiWindowsAgent, executeUniversalAppCommand, executeWindowsUiCommand, getUniversalAppContext, rememberSuccessfulAppAction, setPreferredApp, type AppCategory } from "../../../UniversalAppControl/frontend"
 
 // =========================================================
 // BROWSER SPEECH RECOGNITION TYPES
@@ -27,6 +31,20 @@ type Message = {
   id: number
   role: "user" | "ai" | "assistant"
   content: string
+}
+
+type MessageDisplayMode = "compact" | "full" | "partial"
+
+const getMessagePreview = (content: string, limit: number) => {
+  const plain = content
+    .replace(/!\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
+    .replace(/\x60{1,3}/g, "")
+    .replace(/[#>*_~|]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+  if (plain.length <= limit) return plain
+  return plain.slice(0, limit).trimEnd() + "…"
 }
 
 type ChatTab = {
@@ -90,10 +108,13 @@ const AIAssistant: React.FC<{ onNavigate?: (destination: string) => void }> = ({
   const [tabs, setTabs] = useState<ChatTab[]>([])
   const [activeTab, setActiveTab] = useState<number | null>(null)
   const [messages, setMessages] = useState<Message[]>([])
+  const [messageDisplayModes, setMessageDisplayModes] = useState<Record<number, MessageDisplayMode>>({})
   const [input, setInput] = useState("")
   const [isThinking, setIsThinking] = useState(false)
   const [isListening, setIsListening] = useState(false)
   const [tabsLoading, setTabsLoading] = useState(true)
+  // Keep a pending Sticky Notes request out of normal topic routing until its text is supplied.
+  const [awaitingStickyNoteText, setAwaitingStickyNoteText] = useState(false)
 
   // =======================================================
   // MUSIC STATE
@@ -120,44 +141,35 @@ const AIAssistant: React.FC<{ onNavigate?: (destination: string) => void }> = ({
   // =======================================================
 
   const inputRef = useRef<HTMLInputElement>(null)
+  const focusInputIfVisible = () => {
+    const input = inputRef.current
+    if (input && input.getClientRects().length > 0) input.focus()
+  }
   const [speechStatus, setSpeechStatus] = useState("Voice not tested")
 
   // Browser speech uses the laptop's selected audio output and preserves all
   // existing backend APIs. The test button provides a user-gesture unlock.
   const speakResponse = (value: string) => {
-    if (typeof window === "undefined" || !("speechSynthesis" in window) ||
-        typeof SpeechSynthesisUtterance === "undefined") {
-      setSpeechStatus("Speech unavailable in this browser")
-      console.error("Speech output is unavailable in this browser.")
-      return
-    }
-
     const spokenText = value
       .replace(/!\[[^\]]*\]\([^)]*\)/g, "")
       .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
+      .replace(/https?:\/\/\S+/g, "")
       .replace(/[#*_>|~]/g, " ")
       .replace(new RegExp(String.fromCharCode(96), "g"), " ")
       .replace(/\s+/g, " ")
       .trim()
 
     if (!spokenText) return
-    window.speechSynthesis.cancel()
-    window.speechSynthesis.resume()
-    const utterance = new SpeechSynthesisUtterance(spokenText)
-    utterance.lang = navigator.language || "en-US"
-    utterance.rate = 1
-    utterance.pitch = 1
-    utterance.volume = 1
-    utterance.onstart = () => setSpeechStatus("Speaking")
-    utterance.onend = () => setSpeechStatus("Voice ready")
-    utterance.onerror = (event) => {
-      setSpeechStatus(`Speech error: ${event.error}`)
-      console.error("Browser speech synthesis failed:", event.error)
-    }
+    // Keep the on-screen answer complete, but make spoken answers brief.
+    const sentences = spokenText.match(/[^.!?]+[.!?]?/g) || [spokenText]
+    const conciseSpeech = sentences.slice(0, 2).join(" ").trim().slice(0, 240)
     setSpeechStatus("Starting voice…")
-    window.speechSynthesis.speak(utterance)
+    speakText(conciseSpeech, {
+      onStart: () => setSpeechStatus("Speaking"),
+      onEnd: () => setSpeechStatus("Voice ready"),
+      onError: error => setSpeechStatus(`Speech error: ${error}`),
+    })
   }
-
   const audioRef =
     useRef<HTMLAudioElement | null>(null)
 
@@ -200,13 +212,13 @@ const AIAssistant: React.FC<{ onNavigate?: (destination: string) => void }> = ({
   // Short follow-ups such as "how?", "why?" and "explain" intentionally
   // return null and stay in the current conversation.
   const inferTopic = (value: string): string | null => {
-    const text = value.toLowerCase().replace(/[^a-z0-9+*/×÷.-]+/g, " ").trim()
+    const text = value.toLowerCase().replace(/[^a-z0-9+*/Ã—Ã·.-]+/g, " ").trim()
     if (!text || /^(how|why|what do you mean|explain|tell me more|continue|and then|example|give an example|can you explain|what about)\??$/.test(text)) {
       return null
     }
 
     const rules: Array<[string, RegExp]> = [
-      ["math", /\b(math|mathematics|calculate|calculation|equation|algebra|geometry|fraction|percentage|multiply|multiplication|divide|addition|subtract|square root|\d+\s*[x×*÷/]\s*\d+|\d+\s*[+\-]\s*\d+)\b/i],
+      ["math", /\b(math|mathematics|calculate|calculation|equation|algebra|geometry|fraction|percentage|multiply|multiplication|divide|addition|subtract|square root|\d+\s*[xÃ—*Ã·/]\s*\d+|\d+\s*[+\-]\s*\d+)\b/i],
       ["ai", /\b(ai|artificial intelligence|machine learning|neural network|large language model|chatgpt|llm)\b/i],
       ["coding", /\b(code|coding|programming|python|javascript|typescript|react|fastapi|api|debug|bug|compiler|database|sql|github|git)\b/i],
       ["weather", /\b(weather|temperature|forecast|rain|humidity)\b/i],
@@ -226,7 +238,7 @@ const AIAssistant: React.FC<{ onNavigate?: (destination: string) => void }> = ({
       if (pattern.test(text)) return topic
     }
 
-    if (/^\d+(?:\s*[x×*÷/+\-]\s*\d+)+$/.test(text)) return "math"
+    if (/^\d+(?:\s*[xÃ—*Ã·/+\-]\s*\d+)+$/.test(text)) return "math"
     if (/^(what is|who is|where is|when did|define)\s+.+/.test(text)) {
       const subject = text.replace(/^(what is|who is|where is|when did|define)\s+/, "").split(" ").slice(0, 3).join(" ")
       return subject || null
@@ -390,7 +402,7 @@ const AIAssistant: React.FC<{ onNavigate?: (destination: string) => void }> = ({
       setMessages([])
 
       setTimeout(() => {
-        inputRef.current?.focus()
+        focusInputIfVisible()
       }, 100)
 
       return newTab.id
@@ -473,7 +485,7 @@ const AIAssistant: React.FC<{ onNavigate?: (destination: string) => void }> = ({
     await loadMessages(conversationId)
 
     setTimeout(() => {
-      inputRef.current?.focus()
+      focusInputIfVisible()
     }, 100)
   }
 
@@ -841,6 +853,9 @@ const AIAssistant: React.FC<{ onNavigate?: (destination: string) => void }> = ({
         content,
       },
     ])
+    // Local Windows/website actions were previously silent because only
+    // generated chat replies passed through speakResponse.
+    speakResponse(content)
   }
 
   // =======================================================
@@ -899,9 +914,9 @@ const AIAssistant: React.FC<{ onNavigate?: (destination: string) => void }> = ({
     if (youtubeStatus === "ERROR") {
       return youtubeError || "Music provider unavailable."
     }
-    if (musicProvider === "audius") return "Audius · free full-track streaming"
-    if (musicProvider === "apple-itunes") return "Apple catalogue · preview clips"
-    if (musicProvider === "navidrome") return "Navidrome · full-track library"
+    if (musicProvider === "audius") return "Audius Â· free full-track streaming"
+    if (musicProvider === "apple-itunes") return "Apple catalogue Â· preview clips"
+    if (musicProvider === "navidrome") return "Navidrome Â· full-track library"
     if (musicProvider === "mock") return "Demo music mode"
     if (musicProvider === "youtube" && youtubeStatus === "READY") return "YouTube playback ready"
     return "Music provider not configured"
@@ -1230,10 +1245,10 @@ const AIAssistant: React.FC<{ onNavigate?: (destination: string) => void }> = ({
 
       if (searchResult.needsConfirmation) {
         const suggestions = tracks.slice(0, 5).map((candidate, index) =>
-          `${index + 1}. ${candidate.name || "Untitled"} — ${candidate.artist || "Unknown artist"}`
+          `${index + 1}. ${candidate.name || "Untitled"} â€” ${candidate.artist || "Unknown artist"}`
         ).join("\n")
         addLocalMessage(
-          `${searchResult.notice || "I couldn't identify the exact song."}\n\n${suggestions}\n\nTell me the exact title or artist and I’ll play that match.`
+          `${searchResult.notice || "I couldn't identify the exact song."}\n\n${suggestions}\n\nTell me the exact title or artist and Iâ€™ll play that match.`
         )
         return
       }
@@ -1295,7 +1310,7 @@ const AIAssistant: React.FC<{ onNavigate?: (destination: string) => void }> = ({
         await playTrack(track, 0, selectedTracks, isPreview ? "Playing preview:" : "Playing:")
         if (isPreview) {
           const fullTrackLink = track.url ? ` [Open the full track in Apple Music](${track.url})` : ""
-          addLocalMessage(`Apple's iTunes catalogue only provides a short preview here, so it may stop after about 20–30 seconds. Full-length playback requires a streaming source or subscription.${fullTrackLink}`)
+          addLocalMessage(`Apple's iTunes catalogue only provides a short preview here, so it may stop after about 20â€“30 seconds. Full-length playback requires a streaming source or subscription.${fullTrackLink}`)
         }
         return
       }
@@ -1554,62 +1569,28 @@ const AIAssistant: React.FC<{ onNavigate?: (destination: string) => void }> = ({
   // NAVIGATION
   // =======================================================
 
-  const getNavigation = async (
-    destination: string
-  ) => {
+  const getNavigation = async (destination: string) => {
     const safeDestination = destination.trim()
-
     if (!safeDestination) {
       addLocalMessage("I couldn't find that destination.")
       return
     }
 
     setIsThinking(true)
-
     try {
-      const response = await apiFetch(
-        `/api/navigation/route`,
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({
-            destination: safeDestination,
-            latitude: 12.9716,
-            longitude: 77.5946,
-          }),
-        }
-      )
-
-      const data: NavigationResult = await response.json()
-
-      if (!response.ok || data.success === false) {
-        throw new Error(data.message || "Unable to retrieve route right now.")
+      const url = "https://www.google.com/maps/dir/?api=1&destination=" + encodeURIComponent(safeDestination)
+      const response = await fetch("http://127.0.0.1:8765/open-url", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url }),
+      })
+      const result = await response.json().catch(() => null)
+      if (!response.ok || !result?.success) {
+        throw new Error(result?.error || "The Windows companion could not open Google Maps.")
       }
-
-      const distance = data.distance_km ?? "unknown"
-      const duration = data.duration_minutes ?? "unknown"
-      const destinationName = data.destination || safeDestination
-
-      let routeText = `### Route to ${destinationName}\n\n`
-      routeText += `**Distance:** ${distance} km\n\n`
-      routeText += `**Estimated travel time:** ${duration} minutes`
-
-      if (Array.isArray(data.steps) && data.steps.length > 0) {
-        routeText += "\n\n**Directions:**\n"
-        data.steps.slice(0, 4).forEach((step, index) => {
-          const instruction = step.instruction || "Continue"
-          routeText += `${index + 1}. ${instruction}\n`
-        })
-      }
-
-      addLocalMessage(routeText)
+      addLocalMessage("Opened Google Maps directions to " + safeDestination + ". Google Maps will use your current location when available.")
     } catch (error) {
-      console.error("NAVIGATION REQUEST FAILED:", error)
-      addLocalMessage(
-        error instanceof Error ? error.message : "I couldn't find that destination."
-      )
+      addLocalMessage("I couldn't open Google Maps directions. " + (error instanceof Error ? error.message : "Check the Windows companion."))
     } finally {
       setIsThinking(false)
     }
@@ -1664,7 +1645,7 @@ const AIAssistant: React.FC<{ onNavigate?: (destination: string) => void }> = ({
         }\n\n`
 
       weatherText +=
-        `**Temperature:** ${temperature}°C\n\n`
+        `**Temperature:** ${temperature}Â°C\n\n`
 
       weatherText +=
         `**Condition:** ${condition}`
@@ -1710,6 +1691,267 @@ const AIAssistant: React.FC<{ onNavigate?: (destination: string) => void }> = ({
     async (
       command: string
     ): Promise<boolean> => {
+      const executeSpotifyCommand = async (action: string, query = "", serviceOverride?: string): Promise<boolean> => {
+        const preferred = serviceOverride || readMusicPreferenceConfig().service
+        if (preferred.toLowerCase() !== "spotify") {
+          const controls = ["pause", "stop", "resume", "next", "previous"]
+          if (controls.includes(action)) {
+            const answer = preferred + " is your saved music app, but its playback controls are not integrated yet."
+            addLocalMessage(answer); speakResponse(answer); return true
+          }
+          const key = preferred.toLowerCase()
+          const bases: Record<string, string> = {
+            youtube: "https://www.youtube.com/results?search_query=",
+            "youtube music": "https://music.youtube.com/search?q=",
+            "apple music": "https://music.apple.com/us/search?term=",
+            soundcloud: "https://soundcloud.com/search/sounds?q=",
+          }
+          const homes: Record<string, string> = {
+            youtube: "https://www.youtube.com/",
+            "youtube music": "https://music.youtube.com/",
+            "apple music": "https://music.apple.com/",
+            soundcloud: "https://soundcloud.com/",
+          }
+          if (!bases[key]) {
+            const answer = preferred + " is saved as your music app, but it does not have a working Visionary Nexus adapter yet."
+            addLocalMessage(answer); speakResponse(answer); return true
+          }
+          try {
+            const url = action === "open" || !query ? homes[key] : bases[key] + encodeURIComponent(query)
+            const response = await fetch("http://127.0.0.1:8765/open-url", {
+              method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ url }),
+            })
+            const result = await response.json().catch(() => null)
+            if (!response.ok || !result?.success) throw new Error(result?.error || "The Windows companion could not open the music app.")
+            if (action === "play") {
+              // Use Windows Companion UI Automation to look for a real, visible Play control.
+              // Never claim playback merely because the search page opened.
+              await new Promise(resolve => window.setTimeout(resolve, 1400))
+              const windowsResponse = await fetch("http://127.0.0.1:8765/windows")
+              const windowsData = await windowsResponse.json().catch(() => null)
+              const host = new URL(url).hostname.replace(/^www\\./, "").toLowerCase()
+              const candidates = (Array.isArray(windowsData?.windows) ? windowsData.windows : [])
+                .filter((item: any) => String(item.title || "").toLowerCase().includes(host.split(".")[0]))
+              if (candidates.length === 1) {
+                const inspectedResponse = await fetch("http://127.0.0.1:8765/ui/inspect", {
+                  method: "POST", headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({ window_id: candidates[0].window_id }),
+                })
+                const inspected = await inspectedResponse.json().catch(() => null)
+                const playControls = (Array.isArray(inspected?.controls) ? inspected.controls : [])
+                  .filter((control: any) => control.enabled && control.control_type === "Button" &&
+                    /^(play|play all|listen|listen now|shuffle play)$/i.test(String(control.name || "").trim()))
+                if (playControls.length === 1) {
+                  const clicked = await fetch("http://127.0.0.1:8765/ui/action", {
+                    method: "POST", headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                      window_id: candidates[0].window_id, action: "click",
+                      control_name: playControls[0].name, control_type: playControls[0].control_type,
+                      automation_id: playControls[0].automation_id,
+                    }),
+                  })
+                  const clickResult = await clicked.json().catch(() => null)
+                  if (clicked.ok && clickResult?.success) {
+                    await new Promise(resolve => window.setTimeout(resolve, 900))
+                    const verifyResponse = await fetch("http://127.0.0.1:8765/ui/inspect", {
+                      method: "POST", headers: { "Content-Type": "application/json" },
+                      body: JSON.stringify({ window_id: candidates[0].window_id }),
+                    })
+                    const verifyData = await verifyResponse.json().catch(() => null)
+                    const pauseControls = (Array.isArray(verifyData?.controls) ? verifyData.controls : [])
+                      .filter((control: any) => control.enabled && control.control_type === "Button" &&
+                        /^(?:pause|pause playback|pause video|pause music)(?:\b|\s|$)/i.test(String(control.name || "").trim()))
+                    const verified = pauseControls.length === 1
+                    const answer = verified
+                      ? "Playback verified on " + preferred + " for “" + query + "”. The companion now sees the active Pause control."
+                      : "The companion clicked Play on " + preferred + " for “" + query + "”, but it could not verify an active Pause state. Playback may not have started, so I won't claim that it is playing."
+                    addLocalMessage(answer); speakResponse(answer)
+                    return true
+                  }
+                  const reason = clickResult?.error || clickResult?.message || "The Play control did not complete."
+                  const answer = "Opened " + preferred + " search for “" + query + "”, but the Play action failed: " + reason
+                  addLocalMessage(answer); speakResponse(answer)
+                  return true
+                }
+              }
+              const answer = "Opened " + preferred + " search for “" + query + "”, but I couldn't identify one unambiguous Play control through Windows Companion. Playback was not started."
+              addLocalMessage(answer); speakResponse(answer)
+              return true
+            }
+            const answer = "Opened " + preferred + "."
+            addLocalMessage(answer); speakResponse(answer)
+          } catch (error) {
+            const answer = "I couldn't open " + preferred + ". " + (error instanceof Error ? error.message : "Check the Windows companion.")
+            addLocalMessage(answer); speakResponse(answer)
+          }
+          return true
+        }
+        try {
+          const isControl = ["pause", "stop", "resume", "next", "previous"].includes(action)
+          const spotifyQuery = action === "play"
+            ? query.replace(/\s+(?:from\s+(?:the\s+)?(?:start|beginning)|at\s+the\s+beginning)$/i, "").trim()
+            : query
+          const endpoint = isControl ? "/spotify/control" : action === "open" && !query ? "/launch" : action === "play" ? "/spotify/play" : "/spotify/search"
+          const payload = endpoint === "/launch" ? { app: "Spotify" }
+            : isControl ? { action: action === "next" ? "next" : action === "previous" ? "previous" : action === "pause" ? "pause" : action === "resume" ? "resume" : action === "stop" ? "stop" : "play_pause" }
+            : { query: spotifyQuery || "phonk" }
+          const response = await fetch(`http://127.0.0.1:8765${endpoint}`, {
+            method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload),
+          })
+          const result = await response.json().catch(() => null)
+          if (!response.ok || !result?.success) throw new Error(result?.error || "The Windows companion could not complete the Spotify request.")
+          if (result?.verified) rememberSuccessfulAppAction("Spotify", "music", action, ["spotify", "music"])
+          const answer = isControl
+            ? result?.verified
+              ? `Spotify ${result.playback_state || action} confirmed${result.now_playing ? `. ${result.now_playing}` : "."}`
+              : `Spotify received ${action}, but its playback state could not be verified.`
+            : action === "play"
+              ? result?.verified && result?.playback_started
+                ? result?.started_from_beginning
+                  ? `Started ${result.playlist} from its first track: ${result.first_track || "track one"}. Now playing: ${result.now_playing || "Playback verified."}`
+                  : `Playing your ${result.playlist} playlist. ${result.now_playing || "Playback started."}`
+                : `Spotify did not confirm playback. ${result?.error || "The requested playlist was not found."}`
+              : action === "search"
+                ? `Searched Spotify for ${query}.`
+                : "Opened Spotify."
+          addLocalMessage(answer)
+          speakResponse(answer)
+        } catch (error) {
+          const detail = error instanceof Error ? error.message : "Unknown companion error."
+          const answer = `I couldn't control Spotify. Check that the Visionary Nexus Windows Companion is running. ${detail}`
+          addLocalMessage(answer)
+          speakResponse(answer)
+        }
+        return true
+      }
+      let pendingGame = ""
+      try { pendingGame = localStorage.getItem('visionary-pending-game') || "" } catch { /* storage may be disabled */ }
+      if (pendingGame && /^(?:on my phone|on phone|mobile|phone)$/i.test(command.trim())) {
+        try { localStorage.removeItem('visionary-pending-game') } catch { /* storage may be disabled */ }
+        const answer = "Android game launching is not connected in this local Windows-first build yet. I haven't launched another app."
+        addLocalMessage(answer); speakResponse(answer); return true
+      }
+      if (pendingGame && /^(?:in chat|here|chat|not on phone|play it here|you decide|your choice|choose for me)$/i.test(command.trim())) {
+        try { localStorage.removeItem('visionary-pending-game') } catch { /* storage may be disabled */ }
+        const conversationId = activeTab ?? await createNewTab()
+        if (conversationId === null) {
+          const answer = "I couldn't create a chat for the game."
+          addLocalMessage(answer); speakResponse(answer); return true
+        }
+        const prompt = "Start a safe, age-appropriate text-based version of " + pendingGame + ". Act as the game engine, not as a narrator who skips turns. Establish concise rules, track the game state consistently, present one clear move or choice at a time, validate the user's moves, and update the score/state after every turn. Keep the interaction in this chat and do not claim to control an external game app. Begin now."
+        setIsThinking(true)
+        try {
+          const response = await apiFetch('/api/ask', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ message: prompt, conversation_id: conversationId, app_knowledge: getUniversalAppContext() }),
+          })
+          const data = await response.json()
+          if (!response.ok) throw new Error(data.error || data.detail || 'The game could not start.')
+          const answer = String(data.response || 'The game did not return a first turn.')
+          addLocalMessage(answer); speakResponse(answer)
+        } catch (error) {
+          const answer = "I couldn't start the chat game. " + (error instanceof Error ? error.message : "The AI service is unavailable.")
+          addLocalMessage(answer); speakResponse(answer)
+        } finally { setIsThinking(false) }
+        return true
+      }
+      const gameMatch = command.match(/^(?:please\s+)?(?:play|start|launch)(?:\s+(?:a|the))?\s+(?:game of\s+)?(chess|sudoku|snake|solitaire|checkers|wordle|tetris|twenty questions)(?:\s+game)?[.!?]*$/i)
+      if (gameMatch) {
+        try { localStorage.setItem('visionary-pending-game', gameMatch[1].toLowerCase()) } catch { /* storage may be disabled */ }
+        const answer = `I found ${gameMatch[1]}. Do you want to play it on your connected Android phone, or play an AI-led text game here in Visionary Nexus chat?`
+        addLocalMessage(answer)
+        speakResponse(answer)
+        return true
+      }
+      const preferenceMatch = command.match(/^(?:please\s+)?(?:use|prefer|set)\s+(.+?)\s+(?:as|for)\s+(music|video|browser|maps|messaging|games|productivity)(?:\s+app)?[.!?]*$/i)
+      if (preferenceMatch) {
+        const categories: Record<string, AppCategory> = { music: "music", video: "video", browser: "browser", maps: "maps", messaging: "messaging", games: "games", productivity: "productivity" }
+        const category = categories[preferenceMatch[2].toLowerCase()]
+        if (category === "maps") {
+          const answer = "Google Maps is the default navigation app, so no separate preference is needed."
+          addLocalMessage(answer)
+          speakResponse(answer)
+          return true
+        }
+        const savedPreference = setPreferredApp(category, preferenceMatch[1].trim())
+        const answer = savedPreference.success
+          ? `Saved ${preferenceMatch[1].trim()} as your preferred ${category} app.`
+          : savedPreference.message || 'That app preference could not be saved.'
+        addLocalMessage(answer)
+        speakResponse(answer)
+        return true
+      }
+      const windowsAction = await executeWindowsUiCommand(command)
+      if (windowsAction.handled) {
+        const answer = windowsAction.message || "The Windows action was handled."
+        addLocalMessage(answer); speakResponse(answer); return true
+      }
+      const universalResult = await executeUniversalAppCommand(command)
+      if (universalResult.handled) {
+        let answer = universalResult.message || "I handled that app request."
+        // Automatically inspect every newly opened website. The user should not
+        // need a second prompt to discover sign-in, consent, verification, or ads.
+        let openedWebsiteDomain = ''
+        try { openedWebsiteDomain = localStorage.getItem('visionary-target-website-domain-v1') || '' } catch { /* optional persisted target */ }
+        if (openedWebsiteDomain && /^opened\b/i.test(answer)) {
+          await new Promise(resolve => window.setTimeout(resolve, 1100))
+          const readiness = await executeAiWindowsAgent('', true)
+          if (readiness.handled && readiness.message) answer += "\n\n" + readiness.message
+        }
+        if (universalResult.websiteInspection) {
+          const site = universalResult.websiteInspection
+          const visibleText = site.visible_text.slice(0, 45).map(value => value.slice(0, 180))
+          const controls = site.controls.slice(0, 60).map(control => ({
+            name: control.name,
+            type: control.control_type,
+            enabled: control.enabled,
+          }))
+          const guidePrompt = [
+            "Create a concise, factual guide to the website page described below.",
+            "Use ONLY the supplied page title, visible text, and accessible controls.",
+            "Explain the website's purpose only if the supplied evidence supports it.",
+            "List activities or games only when their names are explicitly visible.",
+            "Explain controls only from their accessible labels. Do not invent buttons, games, links, or capabilities.",
+            "If the evidence is insufficient, say that Windows Companion could not expose enough page content and ask the user to name what they see.",
+            "End by asking which listed activity the user wants to open, if more than one activity is visible.",
+            "Page title: " + site.title,
+            "Visible page text: " + JSON.stringify(visibleText),
+            "Accessible controls: " + JSON.stringify(controls),
+          ].join("\n")
+          try {
+            const guideResponse = await apiFetch('/api/ask', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ message: guidePrompt, conversation_id: activeTab ?? undefined, app_knowledge: getUniversalAppContext() }),
+            })
+            const guideData = await guideResponse.json()
+            if (guideResponse.ok && guideData?.response) {
+              answer += "\n\n" + String(guideData.response)
+            } else {
+              answer += "\n\nI inspected the page, but the AI guide could not be generated. I won't guess what its controls do."
+            }
+          } catch {
+            answer += "\n\nI inspected the page, but the AI guide service is unavailable. I won't guess what its controls do."
+          }
+        }
+        addLocalMessage(answer)
+        speakResponse(answer)
+        return true
+      }
+      const parsedMusicCommand = parseMusicCommand(command)
+      if (parsedMusicCommand) {
+        const service = resolveMusicServiceFromCommand(command, readMusicPreferenceConfig().service)
+        if (await executeSpotifyCommand(parsedMusicCommand.action, parsedMusicCommand.query, service)) return true
+        if (parsedMusicCommand.action === "play" || parsedMusicCommand.action === "search") {
+          await playMusicSong(parsedMusicCommand.query)
+          return true
+        }
+        if (parsedMusicCommand.action === "pause" || parsedMusicCommand.action === "stop") { pauseMusic(); return true }
+        if (parsedMusicCommand.action === "resume") { await resumeMusic(); return true }
+        if (parsedMusicCommand.action === "next") { await playNextTrack(); return true }
+        if (parsedMusicCommand.action === "previous") { await playPreviousTrack(); return true }
+        if (parsedMusicCommand.action === "open") { onNavigate?.("music"); return true }
+      }
       const normalized =
         command
           .toLowerCase()
@@ -1728,6 +1970,7 @@ const AIAssistant: React.FC<{ onNavigate?: (destination: string) => void }> = ({
         )
 
       if (playMatch) {
+        if (await executeSpotifyCommand("play", playMatch[1].trim())) return true
         await playMusicSong(
           playMatch[1].trim()
         )
@@ -1741,6 +1984,7 @@ const AIAssistant: React.FC<{ onNavigate?: (destination: string) => void }> = ({
         )
 
       if (musicSearchMatch) {
+        if (await executeSpotifyCommand("search", musicSearchMatch[1].trim())) return true
         await playMusicSong(
           musicSearchMatch[1].trim()
         )
@@ -1757,6 +2001,7 @@ const AIAssistant: React.FC<{ onNavigate?: (destination: string) => void }> = ({
         normalized === "pause music" ||
         normalized === "stop music"
       ) {
+        if (await executeSpotifyCommand(normalized.startsWith("stop") ? "stop" : "pause")) return true
         pauseMusic()
 
         return true
@@ -1771,6 +2016,7 @@ const AIAssistant: React.FC<{ onNavigate?: (destination: string) => void }> = ({
         normalized === "resume music" ||
         normalized === "continue music"
       ) {
+        if (await executeSpotifyCommand("resume")) return true
         await resumeMusic()
 
         return true
@@ -1787,6 +2033,7 @@ const AIAssistant: React.FC<{ onNavigate?: (destination: string) => void }> = ({
         normalized === "skip" ||
         normalized === "skip song"
       ) {
+        if (await executeSpotifyCommand("next")) return true
         await playNextTrack()
 
         return true
@@ -1802,6 +2049,7 @@ const AIAssistant: React.FC<{ onNavigate?: (destination: string) => void }> = ({
         normalized === "previous track" ||
         normalized === "last song"
       ) {
+        if (await executeSpotifyCommand("previous")) return true
         await playPreviousTrack()
 
         return true
@@ -1878,9 +2126,43 @@ const AIAssistant: React.FC<{ onNavigate?: (destination: string) => void }> = ({
   // SEND MESSAGE
   // =======================================================
 
+  const saveStickyNoteToWindows = async (noteText: string, userMessage: string) => {
+    setMessages(previous => [
+      ...previous,
+      { id: Date.now() + Math.random(), role: "user", content: userMessage },
+    ])
+    setInput("")
+    try {
+      const response = await fetch("http://127.0.0.1:8765/task/execute", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ task: "save_text", app: "sticky_notes", text: noteText }),
+      })
+      const result = await response.json().catch(() => null)
+      if (!response.ok || !result?.success || !result?.verified) {
+        const detail = result?.error || result?.message || "The Windows companion did not verify the note."
+        const answer = "I couldn't confirm the Sticky Note was saved. Existing notes were left unchanged. " + detail
+        addLocalMessage(answer)
+        speakResponse(answer)
+        return
+      }
+      const answer = "Saved and verified a new Sticky Note. The text is visible in the actual Sticky Notes app."
+      addLocalMessage(answer)
+      speakResponse(answer)
+    } catch {
+      const answer = "I couldn't reach the Windows desktop companion. Make sure Visionary Nexus Companion is running on your laptop, then try again."
+      addLocalMessage(answer)
+      speakResponse(answer)
+    }
+  }
+
   const sendMessage = async (
     customMessage?: string
   ) => {
+    // A new user turn always interrupts the previous spoken answer.
+    stopSpeaking()
+    setSpeechStatus("Voice ready")
+
     let message = (
       customMessage !== undefined
         ? customMessage
@@ -1891,7 +2173,124 @@ const AIAssistant: React.FC<{ onNavigate?: (destination: string) => void }> = ({
       return
     }
 
-    // Chat-control commands should not become conversation messages.
+    // Handle desktop-app workflows before chat-tab or AI navigation routing.
+    // A follow-up answer belongs to the pending desktop task, even if it looks
+    // like a chat command such as "new tab".
+    if (awaitingStickyNoteText) {
+      setAwaitingStickyNoteText(false)
+      await saveStickyNoteToWindows(message, message)
+      return
+    }
+
+    // Normalize common speech/transcription misspellings without sending the
+    // command through general conversation routing.
+    const stickyCommand = message.replace(/\bsticy\s+nte?s?\b/gi, "sticky notes")
+      .replace(/\bstiky\s+notes?\b/gi, "sticky notes")
+      .replace(/\bstickynotes?\b/gi, "sticky notes")
+    const requestsStickyNotes =
+      /\bsticky\s*notes?\b/i.test(stickyCommand) &&
+      /\b(save|write|put|paste|add|create|store)\b/i.test(stickyCommand)
+    const quotedNoteText = stickyCommand.match(/["?]([\s\S]+?)["?]/)
+    const noteAfterTarget = stickyCommand.match(/\bsticky\s*notes?\s*(?:with(?: the)? text|saying|that says|:|-)\s*([\s\S]+)$/i)
+    const noteBeforeTarget = stickyCommand.match(/\b(?:save|write|put|paste|add|create|store)\s+([\s\S]+?)\s+(?:to|in|into)\s+sticky\s*notes?\s*$/i)
+    const candidateNoteText = quotedNoteText?.[1] || noteAfterTarget?.[1] || noteBeforeTarget?.[1] || ""
+    const genericNoteText = /^(?:it|this|that|this note|that note|the note|the text|something|a note|my note|what i said|what i typed)$/i.test(candidateNoteText.trim())
+    const stickyNoteText = candidateNoteText.trim() && !genericNoteText ? candidateNoteText.trim() : ""
+    if (requestsStickyNotes && !stickyNoteText) {
+      setAwaitingStickyNoteText(true)
+      setMessages(previous => [
+        ...previous,
+        { id: Date.now() + Math.random(), role: "user", content: message },
+      ])
+      addLocalMessage("What text should I paste into a new Sticky Note?")
+      setInput("")
+      return
+    }
+    if (requestsStickyNotes && stickyNoteText) {
+      await saveStickyNoteToWindows(stickyNoteText, message)
+      return
+    }
+
+    // Explicit website activity requests must be handled before generic
+    // music parsing or AI intent classification. "Play X on example.com"
+    // means interact with that website, not search for X on YouTube.
+    const explicitWebsiteActivity = message.trim().match(/^(?:(?:hey|okay|ok)\s+)?(?:(?:i\s+)?(?:want\s+to|would\s+like\s+to)\s+)?(?:please\s+)?(?:play|start|launch|open)\s+(.+?)\s+(?:on|at)\s+((?:https?:\/\/)?(?:www\.)?[a-z0-9-]+(?:\.[a-z]{2,})+(?:\/[^\s]*)?)[.!?]*$/i)
+    if (explicitWebsiteActivity) {
+      const activity = explicitWebsiteActivity[1].trim()
+      const website = explicitWebsiteActivity[2].replace(/[.!?]+$/, '')
+      setMessages(previous => [...previous, { id: Date.now() + Math.random(), role: "user", content: message }])
+      setInput("")
+      try {
+        const baseUrl = new URL(/^https?:\/\//i.test(website) ? website : "https://" + website)
+        const activitySlug = activity.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")
+        const directTarget = baseUrl.toString()
+        const direct = { handled: false, message: "" } // Navigation is performed once below; AI handles the page action.
+        const directEvidence = ""
+        const activityWords = activity.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim().split(/\s+/).filter(word => word.length > 2)
+        const directMatch = false // Always let the vision-language agent inspect the actual page before acting.
+        if (direct.handled && directMatch) {
+          addLocalMessage((direct.message || ("Opened " + website + ".")) + " The requested activity page is open.")
+          return
+        }
+
+        // If the site's activity URL is not a match, open its homepage and
+        // select the named activity through accessibility, then visual inspection.
+        const root = await executeUniversalAppCommand("open " + website)
+        if (!root.handled || !/^opened\b/i.test(root.message || "")) {
+          addLocalMessage(root.message || direct.message || "I could not open the requested website.")
+          return
+        }
+        await new Promise(resolve => window.setTimeout(resolve, 900))
+        const selected = await executeAiWindowsAgent(message)
+        if (selected.handled) {
+          addLocalMessage((root.message || ("Opened " + website + ".")) + " " + (selected.message || "The AI Windows agent handled the request."))
+          return
+        }
+        const fallback = await executeWindowsUiCommand("play " + activity)
+        addLocalMessage((root.message || ("Opened " + website + ".")) + " " + (fallback.message || "I could not verify that the requested activity opened."))
+      } catch (error) {
+        addLocalMessage("I could not complete the website activity request. " + (error instanceof Error ? error.message : "Check the Windows Companion."))
+      }
+      return
+    }
+
+    // Give the active target app to the vision-language agent first. It reasons
+    // from the real target screenshot and accessibility tree, then asks Companion
+    // to execute one verified step at a time. Direct app/URL launches remain below.
+    try {
+      const aiWindowsAction = await executeAiWindowsAgent(message)
+      if (aiWindowsAction.handled) {
+        setMessages(previous => [...previous, { id: Date.now() + Math.random(), role: "user", content: message }])
+        setInput("")
+        addLocalMessage(aiWindowsAction.message || "The AI Windows agent handled the request.")
+        return
+      }
+      const windowsAction = await executeWindowsUiCommand(message)
+      if (windowsAction.handled) {
+        setMessages(previous => [...previous, { id: Date.now() + Math.random(), role: "user", content: message }])
+        setInput("")
+        addLocalMessage(windowsAction.message || "The Windows action was handled.")
+        return
+      }
+      const universalAction = await executeUniversalAppCommand(message)
+      if (universalAction.handled) {
+        setMessages(previous => [...previous, { id: Date.now() + Math.random(), role: "user", content: message }])
+        setInput("")
+        addLocalMessage(universalAction.message || "I handled that app request.")
+        return
+      }
+    } catch (error) {
+      console.warn("Desktop command routing failed.", error)
+      const failedCommand = message.trim().toLowerCase()
+      if (failedCommand.startsWith("click ") || failedCommand.startsWith("please click ") || failedCommand.startsWith("type ") || failedCommand.startsWith("please type ")) {
+        setMessages(previous => [...previous, { id: Date.now() + Math.random(), role: "user", content: message }])
+        setInput("")
+        addLocalMessage("I stopped that Windows action because the target app or field could not be verified. No fallback typing was attempted. " + (error instanceof Error ? error.message : "Check that the Windows Companion is running."))
+        return
+      }
+    }
+
+    // Only genuine chat-tab commands reach this handler.
     const isTabCommand = handleTabCommand(message)
     if (isTabCommand) return
 
@@ -1900,7 +2299,7 @@ const AIAssistant: React.FC<{ onNavigate?: (destination: string) => void }> = ({
     const intentPromise = apiFetch(`/api/intent/classify`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ message }),
+      body: JSON.stringify({ message, app_knowledge: getUniversalAppContext() }),
     }).catch(error => {
       console.warn("AI feature intent routing unavailable; using normal command handling.", error)
       return null
@@ -1974,8 +2373,18 @@ const AIAssistant: React.FC<{ onNavigate?: (destination: string) => void }> = ({
       const intentResponse = await intentPromise
       if (intentResponse?.ok) {
         const featureIntent = await intentResponse.json()
+        const windowsAction = await executeWindowsUiCommand(message)
+        if (windowsAction.handled) {
+          addLocalMessage(windowsAction.message || "The Windows action was handled.")
+          return
+        }
+        const universalAction = await executeUniversalAppCommand(message)
+        if (universalAction.handled) {
+          addLocalMessage(universalAction.message || "I handled that app request.")
+          return
+        }
         if (featureIntent?.intent === "navigation" && featureIntent.destination) {
-          onNavigate?.(String(featureIntent.destination))
+          await getNavigation(String(featureIntent.destination))
           return
         }
 
@@ -2021,6 +2430,7 @@ const AIAssistant: React.FC<{ onNavigate?: (destination: string) => void }> = ({
             message,
             conversation_id:
               conversationId,
+            app_knowledge: getUniversalAppContext(),
           }),
         }
       )
@@ -2091,7 +2501,7 @@ const AIAssistant: React.FC<{ onNavigate?: (destination: string) => void }> = ({
       setIsThinking(false)
 
       setTimeout(() => {
-        inputRef.current?.focus()
+        focusInputIfVisible()
       }, 100)
     }
   }
@@ -2420,7 +2830,7 @@ const AIAssistant: React.FC<{ onNavigate?: (destination: string) => void }> = ({
                           transition-all
                         "
                       >
-                        ×
+                        Ã—
                       </button>
 
                     </div>
@@ -2498,71 +2908,81 @@ const AIAssistant: React.FC<{ onNavigate?: (destination: string) => void }> = ({
 
           <div className="space-y-5">
 
-            {messages.map(
-              message => {
-                const isUser =
-                  message.role ===
-                  "user"
+            {messages.map(message => {
+              const isUser = message.role === "user"
+              const displayMode = messageDisplayModes[message.id] || "full"
+              const nextMode: MessageDisplayMode =
+                displayMode === "compact" ? "full" :
+                displayMode === "full" ? "partial" : "compact"
+              const nextModeLabel =
+                displayMode === "compact" ? "Show more" :
+                displayMode === "full" ? "Show less" : "Compact"
+              const previewLimit = displayMode === "compact" ? 96 : 280
 
-                return (
+              return (
+                <div
+                  key={message.id}
+                  className={`flex ${isUser ? "justify-end" : "justify-start"}`}
+                >
                   <div
-                    key={message.id}
                     className={`
-                      flex
-                      ${
-                        isUser
-                          ? "justify-end"
-                          : "justify-start"
-                      }
+                      max-w-[80%]
+                      rounded-2xl
+                      px-4
+                      py-3
+                      text-sm
+                      leading-relaxed
+                      ${isUser ? "bg-white/15" : "bg-white/5 border border-white/10"}
                     `}
                   >
+                    {!isUser && (
+                      <div className="text-[10px] opacity-40 mb-2">
+                        VISIONARY NEXUS
+                      </div>
+                    )}
 
-                    <div
-                      className={`
-                        max-w-[80%]
-                        rounded-2xl
-                        px-4
-                        py-3
-                        text-sm
-                        leading-relaxed
-                        ${
-                          isUser
-                            ? "bg-white/15"
-                            : "bg-white/5 border border-white/10"
-                        }
-                      `}
-                    >
-
-                      {!isUser && (
-                        <div className="text-[10px] opacity-40 mb-2">
-                          VISIONARY NEXUS
-                        </div>
-                      )}
-
-                      <div className="ai-markdown">
-
-                        {isUser ? (
-                          <div className="whitespace-pre-wrap">
-                            {message.content}
-                          </div>
+                    <div className="ai-markdown">
+                      {displayMode === "full" ? (
+                        isUser ? (
+                          <div className="whitespace-pre-wrap">{message.content}</div>
                         ) : (
-                          <ReactMarkdown
-                            remarkPlugins={[
-                              remarkGfm,
-                            ]}
-                          >
+                          <ReactMarkdown remarkPlugins={[remarkGfm]}>
                             {formatAssistantMath(message.content)}
                           </ReactMarkdown>
-                        )}
-
-                      </div>
-
+                        )
+                      ) : (
+                        <div
+                          className="whitespace-pre-wrap opacity-85"
+                          style={{
+                            display: "-webkit-box",
+                            WebkitLineClamp: displayMode === "compact" ? 2 : 5,
+                            WebkitBoxOrient: "vertical",
+                            overflow: "hidden",
+                          }}
+                        >
+                          {getMessagePreview(message.content, previewLimit)}
+                        </div>
+                      )}
                     </div>
 
+                    <div className="mt-2 flex justify-end mobile-message-expand">
+                      <button
+                        type="button"
+                        onClick={() => setMessageDisplayModes(previous => ({
+                          ...previous,
+                          [message.id]: nextMode,
+                        }))}
+                        className="rounded-lg border border-white/10 bg-white/5 px-2.5 py-1 text-[10px] text-white/60 hover:bg-white/10 hover:text-white/90 transition-colors"
+                        aria-label={`${nextModeLabel} ${isUser ? "request" : "reply"}`}
+                        title={`${nextModeLabel} ${isUser ? "request" : "reply"}`}
+                      >
+                        {nextModeLabel}
+                      </button>
+                    </div>
                   </div>
-                )
-              }
-            )}
+                </div>
+              )
+            })}
 
             {/* THINKING */}
 
@@ -2676,7 +3096,7 @@ const AIAssistant: React.FC<{ onNavigate?: (destination: string) => void }> = ({
           >
             <span className="text-sm">
               {isListening
-                ? "■"
+                ? "â– "
                 : "MIC"}
             </span>
           </button>
@@ -2687,7 +3107,15 @@ const AIAssistant: React.FC<{ onNavigate?: (destination: string) => void }> = ({
             ref={inputRef as unknown as React.RefObject<HTMLTextAreaElement>}
             value={input}
             rows={1}
-            onChange={event => setInput(event.target.value)}
+            onChange={event => {
+              const nextValue = event.target.value
+              if (nextValue.trim()) {
+                // Stop talking as soon as the user starts composing a new turn.
+                stopSpeaking()
+                setSpeechStatus("Voice ready")
+              }
+              setInput(nextValue)
+            }}
             onKeyDown={handleKeyDown}
             placeholder="Ask VISIONARY NEXUS... (Shift+Enter for a new line)"
             disabled={isThinking}
@@ -2735,10 +3163,10 @@ const AIAssistant: React.FC<{ onNavigate?: (destination: string) => void }> = ({
         <div className="mt-2 text-center">
 
           <span className="text-[10px] opacity-25">
-            Voice: "play spooky" ·
-            "pause" · "resume" ·
-            "next song" ·
-            "previous song" ·
+            Voice: "play spooky" Â·
+            "pause" Â· "resume" Â·
+            "next song" Â·
+            "previous song" Â·
             "weather in Bengaluru"
           </span>
 
@@ -2750,4 +3178,4 @@ const AIAssistant: React.FC<{ onNavigate?: (destination: string) => void }> = ({
   )
 }
 
-export default AIAssistant
+export default AIAssistant\n
