@@ -18,7 +18,7 @@ except ImportError:
  from auth_api import _hash_password,_session_response
 router=APIRouter(prefix="/api/auth",tags=["social auth"])
 FRONT=os.getenv("OAUTH_FRONTEND_URL","https://visionary-nexus-theta.vercel.app").rstrip("/")
-DESKTOP_FRONTEND="visionarynexus://auth"
+DESKTOP_FRONTEND="visionary-nexus://auth"
 
 def allowed_frontend_origins():
  configured=[x.strip().rstrip("/") for x in os.getenv("OAUTH_ALLOWED_FRONTEND_ORIGINS","").split(",") if x.strip()]
@@ -47,7 +47,7 @@ def frontend_origin_from_state(state):
   return safe_frontend_origin(decoded)
  except Exception:
   return FRONT
-BACK=os.getenv("OAUTH_BACKEND_URL","http://localhost:8000").rstrip("/")
+BACK=(os.getenv("RENDER_EXTERNAL_URL","").strip().rstrip("/") or os.getenv("OAUTH_BACKEND_URL","").strip().rstrip("/") or "http://localhost:8000")
 COOKIE="vn_oauth_state"
 CFG={"google":("GOOGLE_CLIENT_ID","GOOGLE_CLIENT_SECRET"),"facebook":("FACEBOOK_CLIENT_ID","FACEBOOK_CLIENT_SECRET"),"apple":("APPLE_CLIENT_ID","APPLE_CLIENT_SECRET"),"microsoft":("MICROSOFT_CLIENT_ID","MICROSOFT_CLIENT_SECRET"),"github":("GITHUB_CLIENT_ID","GITHUB_CLIENT_SECRET")}
 AUTH={"google":"https://accounts.google.com/o/oauth2/v2/auth","facebook":"https://www.facebook.com/v22.0/dialog/oauth","apple":"https://appleid.apple.com/auth/authorize","microsoft":"https://login.microsoftonline.com/common/oauth2/v2.0/authorize","github":"https://github.com/login/oauth/authorize"}
@@ -146,7 +146,7 @@ def complete(p,code,state,request):
  finally: db.close()
 def redirect(ticket=None,error=None,frontend_origin=None):
  target=safe_frontend_origin(frontend_origin or FRONT)
- return RedirectResponse(target+"/?"+("oauth_ticket="+ticket if ticket else "oauth_error="+error),status_code=303)
+ return RedirectResponse(target+"/auth/callback"+("?oauth_ticket="+ticket if ticket else "?oauth_error="+error),status_code=303)
 @router.get("/oauth/{provider}/callback")
 def callback(provider:str,request:Request,code:str="",state:str="",error:str=""):
  if provider not in CFG: raise HTTPException(404,"Unknown provider")
