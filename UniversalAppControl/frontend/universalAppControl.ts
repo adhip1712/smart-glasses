@@ -1,4 +1,5 @@
 import { apiFetch } from './api'
+import { companionRequest } from '../../Frontend/src/services/companion'
 import { resolveWebsiteTarget } from './websiteResolver'
 
 export type AppCategory = 'music' | 'video' | 'browser' | 'maps' | 'messaging' | 'games' | 'productivity' | 'other'
@@ -293,12 +294,7 @@ export async function executeUniversalAppCommand(input: string, activity?: strin
           localStorage.setItem('visionary-target-website-domain-v1', new URL(app.url).hostname)
           localStorage.removeItem('visionary-target-app-name-v1')
         } catch { /* the successful open remains valid without persisted targeting */ }
-        await new Promise(resolve => window.setTimeout(resolve, 1600))
-        const readiness = await executeAiWindowsAgent('inspect page readiness', true)
-        const readinessMessage = readiness.handled
-          ? String(readiness.message || 'The page opened, but its readiness could not be confirmed.')
-          : 'The page opened, but Windows Companion could not verify its sign-in or readiness state.'
-        return { handled: true, message: 'Opened ' + app.name + ' in your default browser.' + correctionNote + ' ' + readinessMessage }
+        return { handled: true, message: 'Opened ' + app.name + ' in your Chrome profile.' + correctionNote }
       } catch (error) {
         return { handled: true, message: `I couldn't open ${app.name}. ${error instanceof Error ? error.message : 'Check the Windows companion.'}` }
       }
@@ -376,15 +372,11 @@ export async function executeUniversalAppCommand(input: string, activity?: strin
       // Remember the intended website independently of whichever tab is focused
       // while the user types the next command into Visionary Nexus.
       try { localStorage.setItem('visionary-target-website-domain-v1', domain) } catch { /* target can still be opened */ }
+      const correctionNote = correctedFrom ? (' I corrected ' + correctedFrom + ' to ' + domain + ' after the corrected domain resolved.') : ''
       // A plain website-open command ends once navigation is confirmed.
       // Page inspection and visual matching belong only to follow-up activity commands.
       if (!activity) {
-        await new Promise(resolve => window.setTimeout(resolve, 1600))
-        const readiness = await executeAiWindowsAgent('inspect page readiness', true)
-        const readinessMessage = readiness.handled
-          ? String(readiness.message || 'The page opened, but its readiness could not be confirmed.')
-          : 'The page opened, but Windows Companion could not verify its sign-in or readiness state.'
-        return { handled: true, message: 'Opened ' + domain + ' in your default browser. ' + correctionNote + ' ' + readinessMessage }
+        return { handled: true, message: 'Opened ' + domain + ' in your Chrome profile. ' + correctionNote }
       }
       await new Promise(resolve => window.setTimeout(resolve, 1400))
       // Opening a URL can leave Chrome focused on its previous tab. Activate
@@ -403,14 +395,12 @@ export async function executeUniversalAppCommand(input: string, activity?: strin
           controls: Array.isArray(inspection.controls) ? inspection.controls.slice(0, 100) : [],
         }
         try { localStorage.setItem('visionary-opened-website-context-v1', JSON.stringify(websiteInspection)) } catch { /* website remains open */ }
-        const correctionNote = correctedFrom ? ` I corrected “${correctedFrom}” to “${domain}” after the corrected domain resolved.` : ''
         return {
           handled: true,
           message: `Opened ${domain}.${correctionNote} I inspected the active browser tab through Windows Companion. I’ll describe only the visible text and controls it exposed.`,
           websiteInspection,
         }
       }
-      const correctionNote = correctedFrom ? ` I corrected “${correctedFrom}” to “${domain}” after the corrected domain resolved.` : ''
       return { handled: true, message: `Opened ${domain}.${correctionNote} The page is open, but Windows Companion could not inspect its accessible controls. I won't guess what the website contains. Bring the page to the foreground and ask me to inspect it again.` }
     } catch (error) {
       return { handled: true, message: `I couldn't verify or open ${domain}. ${error instanceof Error ? error.message : 'The local companion is unavailable.'}` }
@@ -441,13 +431,7 @@ type PendingWindowsAction = {
 }
 const PENDING_ACTION_KEY = 'visionary-pending-windows-action-v1'
 async function companionJson(path: string, method: 'GET' | 'POST' = 'GET', body?: unknown) {
-  const response = await fetch('http://127.0.0.1:8765' + path, {
-    method, headers: method === 'POST' ? { 'Content-Type': 'application/json' } : undefined,
-    body: method === 'POST' ? JSON.stringify(body || {}) : undefined,
-  })
-  const data = await response.json().catch(() => null)
-  if (!response.ok && !data?.requires_confirmation) throw new Error(data?.error || ('Windows companion returned ' + response.status))
-  return data
+  return companionRequest<any>(path, method, body)
 }
 
 export async function executeAiWindowsAgent(input: string, readinessOnly = false): Promise<{ handled: boolean; message?: string }> {
@@ -457,7 +441,9 @@ export async function executeAiWindowsAgent(input: string, readinessOnly = false
   if (!goal) return { handled: false }
   // Explicit app/site launches are resolved by the existing launcher unless this is the automatic post-open readiness pass.
   const launchRequest = parseUniversalAppCommand(goal)
-  if (!readinessOnly && launchRequest) return { handled: false }
+  const refersToPageElement = /\b(?:first|second|third|next|previous)\s+(?:result|button|link|tab|option|page|field)\b|\b(?:this|that|current)\s+(?:page|site|website|app|window|screen|result|button|link|field)\b/i.test(goal)
+  const isPageInteraction = refersToPageElement && /\b(?:open|navigate|go|click|tap|press|select|choose|find|search|scroll|type|enter|fill|inspect|describe|summarize|explain|continue)\b/i.test(goal)
+  if (!readinessOnly && launchRequest && !isPageInteraction) return { handled: false }
   // Let the existing confirmation handler process a previously staged action.
   if (/^(?:confirm|yes|do it|proceed|cancel|never mind|don't do it|do not do it)$/i.test(goal)) {
     try { if (localStorage.getItem(PENDING_ACTION_KEY)) return { handled: false } } catch { /* continue safely */ }
@@ -485,7 +471,7 @@ export async function executeAiWindowsAgent(input: string, readinessOnly = false
       return { handled: true, message: 'Windows Companion is unavailable. Start the UniversalAppControl Windows Companion before asking me to control an app.' }
     }
   }
-  if (!domain && !appName) return { handled: false }
+  if (!domain && !appName) return { handled: true, message: 'I could not identify an active website or desktop app to control. Open the target first, or tell me which app or website to use.' }
 
   try {
     let windowId = ''
@@ -537,8 +523,18 @@ export async function executeAiWindowsAgent(input: string, readinessOnly = false
     for (let step = 0; step < 7; step++) {
       // Refresh the target state before every AI decision.
       if (isWebsite) {
-        const current = await companionJson('/website/inspect')
-        if (!current?.success || String(current.window_id) !== windowId) return { handled: true, message: 'The target website changed or became unavailable. I stopped rather than interacting with another tab.' }
+        // Re-select the requested domain inside the exact browser window captured
+        // at task start. Never follow a different window or silently switch targets.
+        const targetTab = await companionJson('/website/activate', 'POST', { domain, window_id: windowId }).catch(() => null)
+        if (!targetTab?.success || String(targetTab.window_id) !== windowId) {
+          return { handled: true, message: 'The original ' + domain + ' tab is no longer available in its original browser window. I stopped without interacting with another tab.' }
+        }
+        const current = await companionJson('/website/inspect', 'POST', { window_id: windowId })
+        if (!current?.success || String(current.window_id) !== windowId) return { handled: true, message: 'I could not re-inspect the original ' + domain + ' browser window. I stopped without interacting with another tab.' }
+        const expectedBrand = domain.split('.')[0].toLocaleLowerCase()
+        if (!String(current.title || '').toLocaleLowerCase().includes(expectedBrand)) {
+          return { handled: true, message: 'The original browser window no longer shows ' + domain + '. I stopped without interacting with another tab.' }
+        }
         pageTitle = String(current.title || pageTitle)
         visibleText = Array.isArray(current.visible_text) ? current.visible_text.slice(0, 100) : []
         controls = Array.isArray(current.controls) ? current.controls.slice(0, 120) : []
@@ -550,9 +546,10 @@ export async function executeAiWindowsAgent(input: string, readinessOnly = false
       }
       if (readinessOnly && isWebsite) {
         const pageEvidence = [pageTitle, ...visibleText, ...controls.map((item: any) => String(item.name || ''))].join(' ').toLocaleLowerCase()
-        const signInGate = /\\b(?:sign\\s*in|log\\s*in)\\s+(?:to|before)\\s+(?:play|start|continue|access)\\b|\\b(?:you must|please|you need to)\\s+(?:sign\\s*in|log\\s*in)\\b|\\bcreate (?:an? )?account to continue\\b|\\baccount required\\b|\\bnot logged in\\b/i.test(pageEvidence)
+        const hasSignInControl = controls.some((item: any) => /^(?:sign\s*in|log\s*in|login|sign\s*up|create account|register)$/i.test(String(item.name || '').trim()))
+        const signInGate = hasSignInControl || /\b(?:sign\s*in|log\s*in)\s+(?:to|before)\s+(?:play|start|continue|access)\b|\b(?:you must|please|you need to)\s+(?:sign\s*in|log\s*in)\b|\bcreate (?:an? )?account to continue\b|\baccount required\b|\bnot logged in\b/i.test(pageEvidence)
         if (signInGate) return { handled: true, message: 'This website is asking you to sign in before continuing. Sign in on the website, then tell me to continue. I will inspect the page again before taking the next action.' }
-        const verificationGate = /\\b(?:captcha|verify you are human|confirm your age|age verification|human verification|accept (?:the )?cookies to continue)\\b/i.test(pageEvidence)
+        const verificationGate = /\b(?:captcha|verify you are human|confirm your age|age verification|human verification|accept (?:the )?cookies to continue)\b/i.test(pageEvidence)
         if (verificationGate) return { handled: true, message: 'The website is showing a verification or consent step. Complete it yourself on the page, then tell me to continue. I will inspect the page again.' }
       }
       const screenshot = await companionJson('/ui/screenshot', 'POST', { window_id: windowId })
@@ -577,7 +574,7 @@ export async function executeAiWindowsAgent(input: string, readinessOnly = false
           if (!clicked?.success) return { handled: true, message: 'I found the exact Start Game button, but Windows Companion could not activate it. ' + String(clicked?.error || '') }
           await new Promise(resolve => window.setTimeout(resolve, 1200))
           const after = isWebsite
-            ? await companionJson('/website/inspect').catch(() => null)
+            ? await companionJson('/website/inspect', 'POST', { window_id: windowId }).catch(() => null)
             : await companionJson('/ui/inspect', 'POST', { window_id: windowId }).catch(() => null)
           const afterControls = Array.isArray(after?.controls) ? after.controls : []
           const changed = Boolean(after?.success && (

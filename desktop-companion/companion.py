@@ -1,0 +1,389 @@
+import datetime as dt
+import json, os, re, socket, subprocess, threading, uuid, winreg, traceback, sys
+from datetime import datetime
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import urlparse
+from task_engine import plan_task, execute_save_text
+from agent_artifacts import create_document, create_presentation
+from spotify_automation import play_spotify_query, search_spotify_query, control_spotify
+from browser_launcher import ensure_browser_session, browser_session_status, open_in_user_chrome
+from updater import CURRENT_VERSION, check_for_update, install_latest_update
+try:
+    from ui_automation import list_windows, inspect_window, inspect_active_website, activate_browser_tab, perform_action as perform_desktop_action, capture_window, click_window_point, drag_window_points, save_sticky_note, pause_foreground_audio, resume_foreground_audio, Desktop as UIA_DESKTOP
+except ImportError:
+    def _ui_missing(*args, **kwargs):
+        raise RuntimeError("UI automation module is unavailable. Reinstall the Windows companion.")
+    list_windows = inspect_window = inspect_active_website = activate_browser_tab = perform_desktop_action = capture_window = click_window_point = drag_window_points = save_sticky_note = pause_foreground_audio = resume_foreground_audio = _ui_missing
+    UIA_DESKTOP = None
+
+try:
+    from browser_engine import browser_health, inspect_browser_page, navigate_browser, click_browser_element, fill_browser_element, research_web
+except ImportError:
+    def _browser_missing(*args, **kwargs):
+        raise RuntimeError("Playwright browser automation is unavailable. Install the companion requirements.")
+    browser_health = inspect_browser_page = navigate_browser = click_browser_element = fill_browser_element = research_web = _browser_missing
+
+
+def perform_action(data):
+    """Perform the requested action on the exact inspected Windows UIA window."""
+    return perform_desktop_action(data)
+
+
+HOST, PORT = "127.0.0.1", int(os.environ.get("VN_COMPANION_PORT", "8765"))
+APPDATA = Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "VisionaryNexus"
+ALARM_DIR = APPDATA / "alarms"
+ALARM_DIR.mkdir(parents=True, exist_ok=True)
+
+STARTUP_VALUE = "VisionaryNexusCompanion"
+STARTUP_REG_PATH = r"Software\Microsoft\Windows\CurrentVersion\Run"
+STARTUP_SETTINGS = APPDATA / "settings.json"
+
+
+def _startup_enabled():
+    try:
+        saved = json.loads(STARTUP_SETTINGS.read_text(encoding="utf-8"))
+        if isinstance(saved, dict) and isinstance(saved.get("launch_at_startup"), bool):
+            return saved["launch_at_startup"]
+    except (OSError, ValueError):
+        pass
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, STARTUP_REG_PATH) as key:
+            command, _ = winreg.QueryValueEx(key, STARTUP_VALUE)
+        return bool(command)
+    except OSError:
+        legacy = Path(os.environ.get("APPDATA", str(Path.home()))) / "Microsoft" / "Windows" / "Start Menu" / "Programs" / "Startup" / "Visionary Nexus Companion.lnk"
+        return legacy.exists()
+
+
+def _startup_command():
+    executable = Path(sys.executable)
+    pythonw = executable.with_name("pythonw.exe")
+    if pythonw.is_file():
+        executable = pythonw
+    return f'"{executable}" "{Path(__file__).resolve()}"'
+
+
+def set_startup_enabled(enabled):
+    if not isinstance(enabled, bool):
+        raise ValueError("enabled must be a boolean.")
+    APPDATA.mkdir(parents=True, exist_ok=True)
+    settings = {}
+    try:
+        settings = json.loads(STARTUP_SETTINGS.read_text(encoding="utf-8"))
+        if not isinstance(settings, dict):
+            settings = {}
+    except (OSError, ValueError):
+        pass
+    settings["launch_at_startup"] = enabled
+    temporary = STARTUP_SETTINGS.with_suffix(".json.tmp")
+    temporary.write_text(json.dumps(settings, indent=2), encoding="utf-8")
+    temporary.replace(STARTUP_SETTINGS)
+    with winreg.CreateKey(winreg.HKEY_CURRENT_USER, STARTUP_REG_PATH) as key:
+        if enabled:
+            winreg.SetValueEx(key, STARTUP_VALUE, 0, winreg.REG_SZ, _startup_command())
+        else:
+            try:
+                winreg.DeleteValue(key, STARTUP_VALUE)
+            except FileNotFoundError:
+                pass
+    legacy = Path(os.environ.get("APPDATA", str(Path.home()))) / "Microsoft" / "Windows" / "Start Menu" / "Programs" / "Startup" / "Visionary Nexus Companion.lnk"
+    try:
+        legacy.unlink()
+    except FileNotFoundError:
+        pass
+    return {"success": True, "enabled": enabled, "message": "Startup preference saved."}
+
+
+def get_startup_settings():
+    enabled = _startup_enabled()
+    return {"success": True, "enabled": enabled, "mode": "automatic" if enabled else "manual"}
+
+
+def apply_startup_preference():
+    try:
+        saved = json.loads(STARTUP_SETTINGS.read_text(encoding="utf-8"))
+        enabled = saved.get("launch_at_startup") if isinstance(saved, dict) else None
+    except (OSError, ValueError):
+        enabled = None
+    return set_startup_enabled(enabled if isinstance(enabled, bool) else True)
+
+
+def log_companion_exception():
+    try:
+        APPDATA.mkdir(parents=True, exist_ok=True)
+        with (APPDATA / "companion-errors.log").open("a", encoding="utf-8") as stream:
+            stream.write("\n[" + datetime.now().astimezone().isoformat() + "]\n")
+            stream.write(traceback.format_exc())
+    except Exception:
+        pass
+ORIGINS = {"https://visionary-vexus.vercel.app", "https://visionary-nexus-theta.vercel.app", "http://localhost:8443", "http://127.0.0.1:8443"}
+ORIGINS.update(x.strip() for x in os.environ.get("VN_ALLOWED_ORIGINS", "").split(",") if x.strip())
+TIMERS = {}
+def norm(s): return re.sub(r"[^a-z0-9]+", " ", s.casefold()).strip()
+def discover_apps():
+    roots = [Path(os.environ.get("APPDATA", "")) / "Microsoft/Windows/Start Menu/Programs", Path(os.environ.get("ProgramData", "C:/ProgramData")) / "Microsoft/Windows/Start Menu/Programs", Path.home() / "Desktop"]
+    found = {}
+    for root in roots:
+        if root.exists():
+            try:
+                for p in root.rglob("*.lnk"): found.setdefault(norm(p.stem), {"name": p.stem, "kind": "shortcut", "target": str(p)})
+            except OSError: pass
+    for hive in (winreg.HKEY_CURRENT_USER, winreg.HKEY_LOCAL_MACHINE):
+        try:
+            with winreg.OpenKey(hive, r"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths") as root:
+                for i in range(winreg.QueryInfoKey(root)[0]):
+                    try:
+                        key = winreg.EnumKey(root, i)
+                        with winreg.OpenKey(root, key) as sub: target, _ = winreg.QueryValueEx(sub, None)
+                        name = Path(key).stem
+                        found.setdefault(norm(name), {"name": name, "kind": "executable", "target": target.strip('"')})
+                    except OSError: pass
+        except OSError: pass
+    return sorted(found.values(), key=lambda x: x["name"].casefold())
+def launch_app(name):
+    key, apps = norm(name), discover_apps()
+    app = next((x for x in apps if norm(x["name"]) == key), None)
+    # Spotify may be installed as an MSIX app without a Start Menu shortcut.
+    # Prefer its registered Store app over similarly named helper executables.
+    if app is None and key == "spotify":
+        try:
+            os.startfile(r"shell:AppsFolder\SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify")
+            return {"success": True, "app": "Spotify", "kind": "windows_store_app"}
+        except OSError:
+            pass
+    if app is None:
+        app = next((x for x in apps if key and (key in norm(x["name"]) or norm(x["name"]) in key)
+                    and not (key == "spotify" and "cli" in norm(x["name"]).split())), None)
+    if app:
+        os.startfile(app["target"]) if app["kind"] == "shortcut" else subprocess.Popen([app["target"]], close_fds=True)
+        return {"success": True, "app": app["name"], "kind": app["kind"]}
+    uri = {"clock": "ms-clock:", "windows clock": "ms-clock:", "calculator": "calculator:", "settings": "ms-settings:"}.get(key)
+    if uri: os.startfile(uri); return {"success": True, "app": name, "kind": "windows_uri"}
+    return {"success": False, "needs_connection": True, "error": f"{name} was not found in Start Menu shortcuts or registered App Paths."}
+
+def open_website(url):
+    value = str(url or "").strip()
+    if not value or len(value) > 2048 or any(ord(char) < 32 for char in value):
+        raise ValueError("Provide a valid website URL.")
+    parsed = urlparse(value)
+    if parsed.scheme.casefold() not in ("http", "https") or not parsed.hostname:
+        raise ValueError("Only http and https website URLs can be opened.")
+    if parsed.username is not None or parsed.password is not None:
+        raise ValueError("Website URLs containing embedded credentials are not allowed.")
+    try:
+        parsed.port
+    except ValueError:
+        raise ValueError("The website URL contains an invalid port.")
+    if any(char.isspace() for char in parsed.hostname):
+        raise ValueError("The website URL contains an invalid hostname.")
+    # Website navigation belongs in the user's everyday Chrome profile so
+    # existing sign-ins, bookmarks, and cookies are available. The isolated
+    # Playwright profile remains available for dedicated automation endpoints.
+    return open_in_user_chrome(value)
+
+def resolve_website_domain(raw):
+    domain = str(raw or "").strip().rstrip(".").casefold()
+    if not domain or len(domain) > 253 or any(ch.isspace() for ch in domain) or "/" in domain or ":" in domain or "@" in domain:
+        raise ValueError("Provide a hostname only, such as example.com.")
+    labels = domain.split(".")
+    if len(labels) < 2 or any(not re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?", label) for label in labels):
+        raise ValueError("That hostname is not valid.")
+    try:
+        records = socket.getaddrinfo(domain, 443, type=socket.SOCK_STREAM)
+    except socket.gaierror:
+        return {"success": False, "domain": domain, "resolves": False, "error": "No DNS address record was found for that hostname."}
+    addresses = sorted({item[4][0] for item in records})
+    return {"success": bool(addresses), "domain": domain, "resolves": bool(addresses), "addresses": addresses[:8]}
+
+def spotify_media_control(action):
+    value = str(action or "").casefold()
+    if value not in {"play_pause", "pause", "resume", "next", "previous", "stop"}:
+        raise ValueError("Allowed Spotify actions are play_pause, pause, resume, next, previous, and stop.")
+    return control_spotify(value)
+
+def parse_time(text):
+    m = re.search(r"\b(?:at\s+)?(\d{1,2})(?::(\d{2}))?(?::(\d{2}))?\s*(a\.?m\.?|p\.?m\.?)\b", text, re.I)
+    if m:
+        h, minute, second, mer = int(m[1]), int(m[2] or 0), int(m[3] or 0), m[4].lower().replace(".", "")
+        if not 1 <= h <= 12 or minute > 59 or second > 59: raise ValueError("That alarm time is invalid.")
+        h = h % 12 + (12 if mer == "pm" else 0)
+    else:
+        m = re.search(r"\b(?:at\s+)?([01]?\d|2[0-3]):([0-5]\d)(?::([0-5]\d))?\b", text)
+        if not m: raise ValueError("Tell me a time such as 4 PM or 4:44:02 PM.")
+        h, minute, second = int(m[1]), int(m[2]), int(m[3] or 0)
+    now = dt.datetime.now()
+    when = now.replace(hour=h, minute=minute, second=second, microsecond=0)
+    if when <= now: when += dt.timedelta(days=1)
+    return when
+def set_alarm(request):
+    when, alarm_id = parse_time(request), uuid.uuid4().hex[:10]
+    script = ALARM_DIR / (alarm_id + ".ps1")
+    script.write_text("Add-Type -AssemblyName System.Windows.Forms\nwhile ($true) { [System.Media.SystemSounds]::Alarm.Play(); $null = [System.Windows.Forms.MessageBox]::Show('Your Visionary Nexus alarm is ringing.', 'Visionary Nexus alarm'); break }\n", encoding="utf-8")
+    def ring():
+        subprocess.Popen(["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(script)], creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    fallback = False
+    if when.second == 0:
+        try:
+            subprocess.run(["schtasks", "/Create", "/SC", "ONCE", "/ST", when.strftime("%H:%M"), "/SD", when.strftime("%m/%d/%Y"), "/TN", "VisionaryNexus_Alarm_" + alarm_id, "/TR", f'powershell.exe -NoProfile -ExecutionPolicy Bypass -File "{script}"', "/F", "/IT"], check=True, capture_output=True, timeout=15)
+            fallback = True
+        except (OSError, subprocess.SubprocessError): pass
+    if not fallback:
+        timer = threading.Timer(max(0.1, (when - dt.datetime.now()).total_seconds()), ring)
+        timer.daemon = True; timer.start(); TIMERS[alarm_id] = timer
+    precision = "Windows Task Scheduler (minute precision)" if fallback else "seconds while the companion remains running"
+    return {"success": True, "alarm_id": alarm_id, "scheduled_for": when.isoformat(timespec="seconds"), "task_scheduler_fallback": fallback, "precision": precision, "note": "The laptop must be awake and the user signed in for the interactive alert. Keep the companion running for second-level precision."}
+class Handler(BaseHTTPRequestHandler):
+    def reply(self, status, data):
+        origin = self.headers.get("Origin", "")
+        self.send_response(status)
+        if origin in ORIGINS:
+            self.send_header("Access-Control-Allow-Origin", origin); self.send_header("Vary", "Origin")
+            self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS"); self.send_header("Access-Control-Allow-Headers", "Content-Type")
+            self.send_header("Access-Control-Allow-Private-Network", "true")
+        self.send_header("Content-Type", "application/json"); self.send_header("Cache-Control", "no-store"); self.end_headers()
+        if status != 204: self.wfile.write(json.dumps(data).encode())
+    def do_OPTIONS(self):
+        self.reply(204, {}) if self.headers.get("Origin") in ORIGINS else self.reply(403, {"success": False, "error": "Origin not allowed"})
+    def do_GET(self):
+        if self.headers.get("Origin") not in ORIGINS: return self.reply(403, {"success": False, "error": "Origin not allowed"})
+        path = urlparse(self.path).path
+        if path == "/startup": return self.reply(200, get_startup_settings())
+        if path == "/updates/check": return self.reply(200, check_for_update())
+        if path == "/health": return self.reply(200, {"success": True, "name": "Visionary Nexus Companion", "version": CURRENT_VERSION})
+        if path == "/automation/health":
+            launch = browser_session_status()
+            browser = browser_health()
+            return self.reply(200, {"success": True, "name": "Visionary Nexus Automation", "version": CURRENT_VERSION, "desktop_uia_available": UIA_DESKTOP is not None, "browser_setup": launch, "browser": browser})
+        if path == "/browser/health":
+            launch = browser_session_status()
+            result = browser_health()
+            result["setup"] = launch
+            return self.reply(200 if result.get("installed") else 503, result)
+        if path == "/browser/inspect":
+            try:
+                ensure_browser_session()
+                result = inspect_browser_page()
+                return self.reply(200, result)
+            except RuntimeError as e:
+                return self.reply(503, {"success": False, "error": str(e)})
+        if path == "/research/health":
+            try:
+                setup = ensure_browser_session()
+                return self.reply(200 if setup.get("success") else 503, {"success": bool(setup.get("success")), "browser": setup.get("browser", ""), "profile": setup.get("profile", "")})
+            except RuntimeError as e:
+                return self.reply(503, {"success": False, "error": str(e)})
+        if path == "/apps": return self.reply(200, {"success": True, "apps": [{"name": a["name"], "kind": a["kind"]} for a in discover_apps()]})
+        if path == "/windows":
+            try:
+                # Refreshing the window list also recovers the automation browser
+                # if the user closed it since the previous action.
+                ensure_browser_session()
+                return self.reply(200, {"success": True, "windows": list_windows()})
+            except RuntimeError as e: return self.reply(503, {"success": False, "error": str(e)})
+        if path == "/website/inspect":
+            try:
+                result = inspect_active_website()
+                return self.reply(200 if result.get("success") else 409, result)
+            except RuntimeError as e:
+                return self.reply(503, {"success": False, "error": str(e)})
+        self.reply(404, {"success": False, "error": "Not found"})
+    def do_POST(self):
+        if self.headers.get("Origin") not in ORIGINS: return self.reply(403, {"success": False, "error": "Origin not allowed"})
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+            if length < 0 or length > 100000: return self.reply(413, {"success": False, "error": "Request body too large"})
+            data = json.loads(self.rfile.read(length) or b"{}")
+            path = urlparse(self.path).path
+            if path == "/startup":
+                result = set_startup_enabled(data.get("enabled"))
+                return self.reply(200, result)
+            if path == "/updates/install":
+                result = install_latest_update()
+                return self.reply(200 if result.get("success") else 409, result)
+            if path == "/open-url":
+                result = open_website(data.get("url")); return self.reply(200, result)
+            if path == "/browser/navigate":
+                setup = ensure_browser_session()
+                if not setup.get("success"): return self.reply(503, setup)
+                result = navigate_browser(data.get("url")); return self.reply(200 if result.get("success") else 409, result)
+            if path == "/research/search":
+                setup = ensure_browser_session()
+                if not setup.get("success"): return self.reply(503, setup)
+                result = research_web(data.get("query"), data.get("max_sources", 5))
+                return self.reply(200 if result.get("success") else 404, result)
+            if path == "/browser/click":
+                setup = ensure_browser_session()
+                if not setup.get("success"): return self.reply(503, setup)
+                result = click_browser_element(
+                    data.get("target"), data.get("by", "text"), data.get("role"),
+                    data.get("expected_url"), data.get("expected_text"), data.get("expected_selector"),
+                    data.get("important", True), data.get("confirmed", False),
+                )
+                status = 409 if result.get("requires_confirmation") else 200 if result.get("success") else 400
+                return self.reply(status, result)
+            if path == "/browser/fill":
+                setup = ensure_browser_session()
+                if not setup.get("success"): return self.reply(503, setup)
+                result = fill_browser_element(data.get("target"), data.get("value"), data.get("by", "label"), data.get("role"))
+                return self.reply(200 if result.get("success") else 409, result)
+            if path == "/website/resolve":
+                result = resolve_website_domain(data.get("domain")); return self.reply(200 if result.get("success") else 404, result)
+            if path == "/website/activate":
+                result = activate_browser_tab(data.get("domain"), data.get("activity")); return self.reply(200 if result.get("success") else 409, result)
+            if path == "/spotify/search":
+                result = search_spotify_query(data.get("query")); return self.reply(200 if result.get("success") else 409, result)
+            if path == "/spotify/play":
+                result = play_spotify_query(data.get("query")); return self.reply(200 if result.get("success") else 409, result)
+            if path == "/spotify/control":
+                result = spotify_media_control(data.get("action")); return self.reply(200 if result.get("success") else 409, result)
+            if path == "/launch":
+                result = launch_app(str(data.get("app") or "")); return self.reply(200 if result["success"] else 404, result)
+            if path == "/ui/inspect":
+                result = inspect_window(data.get("window_id")); return self.reply(200, result)
+            if path == "/ui/screenshot":
+                result = capture_window(data.get("window_id")); return self.reply(200, result)
+            if path == "/ui/click-point":
+                result = click_window_point(data.get("window_id"), data.get("x"), data.get("y"))
+                return self.reply(200, result)
+            if path == "/ui/drag-point":
+                result = drag_window_points(data.get("window_id"), data.get("start_x"), data.get("start_y"), data.get("end_x"), data.get("end_y"))
+                return self.reply(200, result)
+            if path == "/task/plan":
+                return self.reply(200, plan_task(data))
+            if path == "/task/execute":
+                task = str(data.get("task") or "").strip().casefold()
+                if task == "save_text": return self.reply(200, execute_save_text(data))
+                if task == "create_document": return self.reply(200, create_document(data))
+                if task == "create_presentation": return self.reply(200, create_presentation(data))
+                if task == "launch_app":
+                    planned = plan_task(data)
+                    if not planned.get("ready"): return self.reply(200, planned)
+                    result = launch_app(planned["app"]); return self.reply(200 if result["success"] else 404, result)
+                return self.reply(400, {"success": False, "error": "Supported execution tasks are save_text, create_document, create_presentation, and launch_app."})
+            if path == "/ui/action":
+                result = perform_action(data)
+                return self.reply(200 if result.get("success") else 409 if result.get("requires_confirmation") else 400, result)
+            if path == "/audio/focus/pause":
+                result = pause_foreground_audio()
+                return self.reply(200 if result.get("success") else 409, result)
+            if path == "/audio/focus/resume":
+                result = resume_foreground_audio()
+                return self.reply(200 if result.get("success") else 409, result)
+            if path == "/task/sticky-notes":
+                result = save_sticky_note(data.get("text"))
+                return self.reply(200 if result.get("success") else 400, result)
+            if path == "/alarm": return self.reply(410, {"success": False, "error": "Built-in alarms have been removed. Use the browser alarm website."})
+            self.reply(404, {"success": False, "error": "Not found"})
+        except ValueError as e: self.reply(400, {"success": False, "error": str(e)})
+        except RuntimeError as e: self.reply(503, {"success": False, "error": str(e)})
+        except Exception as e:
+            log_companion_exception()
+            self.reply(500, {"success": False, "error": type(e).__name__})
+    def log_message(self, *args): pass
+if __name__ == "__main__":
+    apply_startup_preference()
+    print(f"Visionary Nexus Companion listening at http://{HOST}:{PORT}")
+    browser_setup = ensure_browser_session()
+    print("Browser automation:", browser_setup.get("browser", "unavailable"), "-", "connected" if browser_setup.get("connected") else browser_setup.get("error", "not connected"))
+    ThreadingHTTPServer((HOST, PORT), Handler).serve_forever()
