@@ -213,13 +213,13 @@ const AIAssistant: React.FC<{ onNavigate?: (destination: string) => void }> = ({
   // Short follow-ups such as "how?", "why?" and "explain" intentionally
   // return null and stay in the current conversation.
   const inferTopic = (value: string): string | null => {
-    const text = value.toLowerCase().replace(/[^a-z0-9+*/Ã—Ã·.-]+/g, " ").trim()
+    const text = value.toLowerCase().replace(/[^a-z0-9+*/×÷.-]+/g, " ").trim()
     if (!text || /^(how|why|what do you mean|explain|tell me more|continue|and then|example|give an example|can you explain|what about)\??$/.test(text)) {
       return null
     }
 
     const rules: Array<[string, RegExp]> = [
-      ["math", /\b(math|mathematics|calculate|calculation|equation|algebra|geometry|fraction|percentage|multiply|multiplication|divide|addition|subtract|square root|\d+\s*[xÃ—*Ã·/]\s*\d+|\d+\s*[+\-]\s*\d+)\b/i],
+      ["math", /\b(math|mathematics|calculate|calculation|equation|algebra|geometry|fraction|percentage|multiply|multiplication|divide|addition|subtract|square root|\d+\s*[x×*÷/]\s*\d+|\d+\s*[+\-]\s*\d+)\b/i],
       ["ai", /\b(ai|artificial intelligence|machine learning|neural network|large language model|chatgpt|llm)\b/i],
       ["coding", /\b(code|coding|programming|python|javascript|typescript|react|fastapi|api|debug|bug|compiler|database|sql|github|git)\b/i],
       ["weather", /\b(weather|temperature|forecast|rain|humidity)\b/i],
@@ -239,7 +239,7 @@ const AIAssistant: React.FC<{ onNavigate?: (destination: string) => void }> = ({
       if (pattern.test(text)) return topic
     }
 
-    if (/^\d+(?:\s*[xÃ—*Ã·/+\-]\s*\d+)+$/.test(text)) return "math"
+    if (/^\d+(?:\s*[x×*÷/+\-]\s*\d+)+$/.test(text)) return "math"
     if (/^(what is|who is|where is|when did|define)\s+.+/.test(text)) {
       const subject = text.replace(/^(what is|who is|where is|when did|define)\s+/, "").split(" ").slice(0, 3).join(" ")
       return subject || null
@@ -919,9 +919,9 @@ const AIAssistant: React.FC<{ onNavigate?: (destination: string) => void }> = ({
     if (youtubeStatus === "ERROR") {
       return youtubeError || "Music provider unavailable."
     }
-    if (musicProvider === "audius") return "Audius Â· free full-track streaming"
-    if (musicProvider === "apple-itunes") return "Apple catalogue Â· preview clips"
-    if (musicProvider === "navidrome") return "Navidrome Â· full-track library"
+    if (musicProvider === "audius") return "Audius · free full-track streaming"
+    if (musicProvider === "apple-itunes") return "Apple catalogue · preview clips"
+    if (musicProvider === "navidrome") return "Navidrome · full-track library"
     if (musicProvider === "mock") return "Demo music mode"
     if (musicProvider === "youtube" && youtubeStatus === "READY") return "YouTube playback ready"
     return "Music provider not configured"
@@ -1650,7 +1650,7 @@ const AIAssistant: React.FC<{ onNavigate?: (destination: string) => void }> = ({
         }\n\n`
 
       weatherText +=
-        `**Temperature:** ${temperature}Â°C\n\n`
+        `**Temperature:** ${temperature}°C\n\n`
 
       weatherText +=
         `**Condition:** ${condition}`
@@ -2887,7 +2887,7 @@ const AIAssistant: React.FC<{ onNavigate?: (destination: string) => void }> = ({
                           transition-all
                         "
                       >
-                        Ã—
+                        ×
                       </button>
 
                     </div>
@@ -3153,7 +3153,7 @@ const AIAssistant: React.FC<{ onNavigate?: (destination: string) => void }> = ({
           >
             <span className="text-sm">
               {isListening
-                ? "â– "
+                ? "■"
                 : "MIC"}
             </span>
           </button>
@@ -3220,10 +3220,10 @@ const AIAssistant: React.FC<{ onNavigate?: (destination: string) => void }> = ({
         <div className="mt-2 text-center">
 
           <span className="text-[10px] opacity-25">
-            Voice: "play spooky" Â·
-            "pause" Â· "resume" Â·
-            "next song" Â·
-            "previous song" Â·
+            Voice: "play spooky" ·
+            "pause" · "resume" ·
+            "next song" ·
+            "previous song" ·
             "weather in Bengaluru"
           </span>
 
