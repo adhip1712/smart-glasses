@@ -39,7 +39,7 @@ export default function AuthScreen({ onAuthenticated }: Props) {
         }
       })
       .catch(() => {
-        if (active && isNative) setProviderError('The app cannot reach its Visionary Nexus backend. Connect it below to load the real provider status.')
+        if (active) setProviderError('Could not load sign-in provider status. The API connection failed; check the backend URL and deployment configuration.')
       })
     const params = new URLSearchParams(window.location.search)
     if (params.get('oauth_error')) setError('Sign-in was cancelled or could not be completed. Please try again.')
@@ -161,6 +161,11 @@ export default function AuthScreen({ onAuthenticated }: Props) {
         </div>
 
         <div className="mb-5 space-y-2">
+          {providerError && (
+            <p role="status" className="mb-3 rounded-lg border border-amber-400/20 bg-amber-400/10 px-3 py-2 text-[11px] leading-relaxed text-amber-200">
+              {providerError}
+            </p>
+          )}
           <div className="grid grid-cols-2 gap-2">
             {providers.map(provider => (
               <button key={provider.id} type="button" disabled={!provider.configured}
