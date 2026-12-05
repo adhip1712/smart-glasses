@@ -9,15 +9,10 @@ type Props = {
 }
 
 const shortcuts: { label: string; detail: string; tab: Tab; mark: string }[] = [
-  { label: 'Ask Minin', detail: 'AI Assistant', tab: 'ai', mark: '✳' },
-  { label: 'Open vision', detail: 'Camera and scene analysis', tab: 'vision', mark: '◈' },
-  { label: 'Play music', detail: 'Music and Spotify', tab: 'music', mark: '♫' },
-  { label: 'Find a route', detail: 'Navigation and maps', tab: 'nav', mark: '↗' },
-  { label: 'Check weather', detail: 'Local conditions', tab: 'weather', mark: '☼' },
-  { label: 'Open contacts', detail: 'Calling and WhatsApp', tab: 'calling', mark: '☎' },
-  { label: 'Manage device', detail: 'Pairing and device controls', tab: 'device', mark: '▣' },
-  { label: 'Review alerts', detail: 'Notifications', tab: 'notifications', mark: '◎' },
-  { label: 'Personalize Minin', detail: 'Settings and preferences', tab: 'settings', mark: '⚙' },
+  { label: 'Ask Minin', detail: 'Start a conversation', tab: 'ai', mark: 'AI' },
+  { label: 'Call someone', detail: 'Contacts and WhatsApp', tab: 'calling', mark: 'TEL' },
+  { label: 'Adjust view', detail: 'Display and device controls', tab: 'device', mark: 'CFG' },
+  { label: 'Review alerts', detail: 'Notifications', tab: 'notifications', mark: '!' },
 ]
 
 function GlassesIllustration() {
