@@ -497,7 +497,7 @@ export default function Settings({ onSignOut }: { onSignOut?: () => void }) {
   }
 
   return (
-    <div className="p-4 md:p-8 space-y-6 max-w-4xl mx-auto">
+    <div className="p-4 md:p-8 space-y-6 max-w-4xl mx-auto vn-settings-reference">
       <Section title="Personal Preferences">
         <p className="font-mono text-[10px] leading-relaxed text-white/40">
           Set app choices for functions that need them. Music is controlled by your preferred music app, weather is answered by the AI assistant, Google Maps is the default navigation app, and Calling combines Phone + WhatsApp.
