@@ -1494,3 +1494,27 @@ body, .ems-shell, .dashboard-stage, .dashboard-content, .vn-content {
   .vn-settings-reference .vn-settings-card { padding: 15px !important; }
   .vn-ai-main > div:first-child { padding: 14px !important; }
 }
+
+
+/* Settings layout: keep each section full-width, one section per row. */
+.vn-settings-reference {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) !important;
+  width: 100% !important;
+  max-width: 1120px !important;
+}
+.vn-settings-reference > .vn-settings-card,
+.vn-settings-reference > .vn-settings-card:first-child,
+.vn-settings-reference > .vn-settings-card:nth-child(2) {
+  grid-column: 1 / -1 !important;
+  width: 100% !important;
+}
+.vn-settings-reference > .vn-settings-card .grid.grid-cols-1.sm\\:grid-cols-2,
+.vn-settings-reference > .vn-settings-card .grid.grid-cols-1.sm\\:grid-cols-\\[1fr_1fr_auto\\] {
+  grid-template-columns: minmax(0, 1fr) !important;
+}
+.vn-settings-reference > .vn-settings-card .grid.grid-cols-1.sm\\:grid-cols-2 > *,
+.vn-settings-reference > .vn-settings-card .grid.grid-cols-1.sm\\:grid-cols-\\[1fr_1fr_auto\\] > * {
+  width: 100% !important;
+  min-width: 0 !important;
+}
