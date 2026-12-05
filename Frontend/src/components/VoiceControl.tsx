@@ -50,23 +50,26 @@ function editDistanceOne(a: string, b: string) {
 
 function findWakePhrase(transcript: string, wakeWord: string, sensitivity: string) {
   const text = normalizeWakeText(transcript)
-  const phrase = normalizeWakeText(wakeWord || 'Vision')
-  // Match the configured phrase as whole words, never as a substring (e.g. "vision" in "television").
-  if (!phrase) return -1
-  const escaped = phrase.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-  const match = new RegExp(`(?:^|\\s)${escaped}(?=$|\\s)`).exec(text)
-  if (match) return match.index + (match[0].startsWith(' ') ? 1 : 0)
-  if (sensitivity !== 'high') return -1
-  const words = text.split(' ')
-  const target = phrase.split(' ')
-  for (let index = 0; index <= words.length - target.length; index += 1) {
-    const candidate = words.slice(index, index + target.length)
-    const matches = candidate.every((word, offset) =>
-      word === target[offset] || (target[offset].length >= 5 && editDistanceOne(word, target[offset])),
-    )
-    if (matches) return words.slice(0, index).join(' ').length + (index ? 1 : 0)
+  const configured = normalizeWakeText(wakeWord || 'Vision')
+  const phrases = Array.from(new Set([configured, 'visionary nexus'].filter(Boolean)))
+  for (const phrase of phrases) {
+    const pattern = phrase.split(' ').join('\\s+')
+    const match = new RegExp('(?:^|\\s)' + pattern + '(?=$|\\s)').exec(text)
+    if (match) return { index: match.index + (match[0].startsWith(' ') ? 1 : 0), phrase }
   }
-  return -1
+  if (sensitivity !== 'high') return null
+  const words = text.split(' ')
+  for (const phrase of phrases) {
+    const target = phrase.split(' ')
+    for (let index = 0; index <= words.length - target.length; index += 1) {
+      const candidate = words.slice(index, index + target.length)
+      const matches = candidate.every((word, offset) =>
+        word === target[offset] || (target[offset].length >= 5 && editDistanceOne(word, target[offset])),
+      )
+      if (matches) return { index: words.slice(0, index).join(' ').length + (index ? 1 : 0), phrase }
+    }
+  }
+  return null
 }
 
 function insertIntoField(target: HTMLInputElement | HTMLTextAreaElement, text: string) {
@@ -97,6 +100,8 @@ export default function VoiceControl({ onCommand }: VoiceControlProps) {
   const recognitionRef = useRef<any>(null)
   const wakeRecognitionRef = useRef<any>(null)
   const wakeListeningRef = useRef(false)
+  const wakeRecognitionRunningRef = useRef(false)
+  const assistantSpeakingRef = useRef(false)
   const wakeRestartRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const wakeWordRef = useRef('Vision')
   const wakeSensitivityRef = useRef('high')
@@ -111,6 +116,14 @@ export default function VoiceControl({ onCommand }: VoiceControlProps) {
   useEffect(() => {
     languageRef.current = language
   }, [language])
+
+  useEffect(() => {
+    const updateAssistantSpeech = (event: Event) => {
+      assistantSpeakingRef.current = (event as CustomEvent<{ speaking?: boolean }>).detail?.speaking === true
+    }
+    window.addEventListener('visionary:assistant-speech', updateAssistantSpeech)
+    return () => window.removeEventListener('visionary:assistant-speech', updateAssistantSpeech)
+  }, [])
 
   useEffect(() => {
     wakeWordRef.current = wakeWord
@@ -182,7 +195,7 @@ export default function VoiceControl({ onCommand }: VoiceControlProps) {
     }
     const target = targetRef.current
     if (target && target.isConnected) {
-      setStatus('Polishing dictation with AI…')
+      setStatus('Polishing dictation with AIâ€¦')
       let transcript = selectedLanguage.startsWith('en-') ? correctDictation(raw) : raw
       try {
         const response = await apiFetch('/api/dictation/polish', {
@@ -205,12 +218,14 @@ export default function VoiceControl({ onCommand }: VoiceControlProps) {
       setStatus('Dictation inserted. Review it before submitting.')
     } else {
       onCommand(raw)
-      setStatus('Understanding your request…')
+      setStatus('Understanding your requestâ€¦')
     }
   }
 
   const stopWakeListening = () => {
     wakeListeningRef.current = false
+    wakeRecognitionRunningRef.current = false
+    try { localStorage.setItem('visionary-wake-enabled', 'false') } catch { /* storage is optional */ }
     setWakeListening(false)
     if (wakeRestartRef.current) clearTimeout(wakeRestartRef.current)
     wakeRestartRef.current = null
@@ -219,6 +234,7 @@ export default function VoiceControl({ onCommand }: VoiceControlProps) {
   }
 
   const startWakeListening = () => {
+    if (wakeRecognitionRunningRef.current) return
     const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition
     if (!SpeechRecognition) {
       setStatus('Wake-word listening needs a supported browser such as Chrome.')
@@ -229,8 +245,9 @@ export default function VoiceControl({ onCommand }: VoiceControlProps) {
       setListening(false)
     }
     wakeListeningRef.current = true
+    try { localStorage.setItem('visionary-wake-enabled', 'true') } catch { /* storage is optional */ }
     setWakeListening(true)
-    setStatus(`Listening for “${wakeWordRef.current}”. Keep Visionary Nexus open.`)
+    setStatus(`Listening for â€œ${wakeWordRef.current}â€. Keep Visionary Nexus open.`)
     const recognition = new SpeechRecognition()
     recognition.lang = languageRef.current
     recognition.continuous = true
@@ -238,34 +255,56 @@ export default function VoiceControl({ onCommand }: VoiceControlProps) {
     wakeRecognitionRef.current = recognition
     recognition.onresult = (event: any) => {
       const transcript = Array.from(event.results as any[]).map(result => String(result?.[0]?.transcript || '')).join(' ')
-      const at = findWakePhrase(transcript, wakeWordRef.current, wakeSensitivityRef.current)
-      if (at < 0) return
+      const lastResult = event.results[event.results.length - 1]
+      const latestWords = normalizeWakeText(String(lastResult?.[0]?.transcript || ''))
+      const stopWithoutWake = /^(?:please stop|pls stop|stop|stop speaking|stop talking|stop telling me(?: through (?:the )?speaker)?|stop reading|stop narration|be quiet|quiet|silence|no more|no more audio|no more speaking|no more talking|mute voice|don't speak|do not speak|don't talk|do not talk|i don't hear no more|i don't hear any more|i do not hear any more|i don't want to hear any more|i don't want to hear anymore|i don't need audio|i don't want audio|that's enough|enough)(?:\s+(?:now|please|anymore|any more))?$/.test(latestWords)
+      if (assistantSpeakingRef.current && lastResult?.isFinal && stopWithoutWake) {
+        try { recognition.stop() } catch { /* auto-restart after onend */ }
+        onCommand(latestWords)
+        return
+      }
+      const wakeMatch = findWakePhrase(transcript, wakeWordRef.current, wakeSensitivityRef.current)
+      if (!wakeMatch) return
       const normalized = normalizeWakeText(transcript)
-      const phrase = normalizeWakeText(wakeWordRef.current)
-      const exactAt = normalized.indexOf(phrase, at)
-      const command = exactAt >= 0 ? normalized.slice(exactAt + phrase.length).trim() : normalized.slice(at).split(' ').slice(phrase.split(' ').length).join(' ').trim()
+      const phrase = wakeMatch.phrase
+      const exactAt = normalized.indexOf(phrase, wakeMatch.index)
+      const command = exactAt >= 0
+        ? normalized.slice(exactAt + phrase.length).trim()
+        : normalized.slice(wakeMatch.index).split(' ').slice(phrase.split(' ').length).join(' ').trim()
       const last = event.results[event.results.length - 1]
+      if (phrase === 'visionary nexus' && !command && last?.isFinal) {
+        try { recognition.stop() } catch { /* auto-restart after onend */ }
+        onCommand('visionary nexus')
+        return
+      }
       if (command.length > 1 && last?.isFinal) {
         setStatus(`Wake word detected. Running: ${command}`)
         try { recognition.stop() } catch { /* auto-restart after onend */ }
         onCommand(command)
       } else {
-        setStatus(`Wake word detected. Say your command…`)
+        setStatus(`Wake word detected. Say your commandâ€¦`)
       }
     }
     recognition.onerror = (event: any) => {
       if (event.error === 'not-allowed') {
+        wakeRecognitionRunningRef.current = false
         wakeListeningRef.current = false
+        try { localStorage.setItem('visionary-wake-enabled', 'false') } catch { /* storage is optional */ }
         setWakeListening(false)
         setStatus('Microphone permission is blocked. Allow microphone access in your browser.')
       }
     }
     recognition.onend = () => {
+      wakeRecognitionRunningRef.current = false
       if (wakeListeningRef.current) {
         wakeRestartRef.current = setTimeout(() => startWakeListening(), 450)
       }
     }
-    try { recognition.start() } catch {
+    try {
+      recognition.start()
+      wakeRecognitionRunningRef.current = true
+    } catch {
+      wakeRecognitionRunningRef.current = false
       wakeListeningRef.current = false
       setWakeListening(false)
       setStatus('Microphone is busy. Try again in a moment.')
@@ -277,13 +316,42 @@ export default function VoiceControl({ onCommand }: VoiceControlProps) {
     else startWakeListening()
   }
 
+  useEffect(() => {
+    let cancelled = false
+    let autoStartTimer: ReturnType<typeof setTimeout> | null = null
+    try {
+      if (localStorage.getItem('visionary-wake-enabled') === 'true') {
+        autoStartTimer = setTimeout(() => {
+          if (!cancelled && !wakeRecognitionRunningRef.current) startWakeListening()
+        }, 700)
+      }
+    } catch { /* wake listening remains opt-in if browser storage is unavailable */ }
+    return () => {
+      cancelled = true
+      if (autoStartTimer) clearTimeout(autoStartTimer)
+    }
+  }, [])
+
+  useEffect(() => {
+    const recoverWakeListening = () => {
+      if (document.hidden || !wakeListeningRef.current || wakeRecognitionRunningRef.current) return
+      if (wakeRestartRef.current) clearTimeout(wakeRestartRef.current)
+      wakeRestartRef.current = setTimeout(() => {
+        wakeRestartRef.current = null
+        if (wakeListeningRef.current && !wakeRecognitionRunningRef.current) startWakeListening()
+      }, 250)
+    }
+    document.addEventListener('visibilitychange', recoverWakeListening)
+    return () => document.removeEventListener('visibilitychange', recoverWakeListening)
+  }, [])
+
   const toggle = () => {
     if (wakeListeningRef.current) stopWakeListening()
     if (listening) {
       if (silenceTimerRef.current) clearTimeout(silenceTimerRef.current)
       try { recognitionRef.current?.stop() } catch { /* recognition may already have stopped */ }
       setListening(false)
-      setStatus('Finishing your dictation…')
+      setStatus('Finishing your dictationâ€¦')
       return
     }
 
@@ -312,7 +380,7 @@ export default function VoiceControl({ onCommand }: VoiceControlProps) {
 
     recognition.onstart = () => {
       setListening(true)
-      setStatus(targetRef.current ? 'Listening — speak naturally; pauses are okay.' : 'Listening for your request…')
+      setStatus(targetRef.current ? 'Listening â€” speak naturally; pauses are okay.' : 'Listening for your requestâ€¦')
     }
 
     recognition.onresult = (event: any) => {
@@ -332,7 +400,7 @@ export default function VoiceControl({ onCommand }: VoiceControlProps) {
       silenceTimerRef.current = setTimeout(() => {
         try { recognition.stop() } catch { /* recognition may already have stopped */ }
       }, 2600)
-      setStatus(targetRef.current ? 'Capturing dictation…' : 'Listening for your request…')
+      setStatus(targetRef.current ? 'Capturing dictationâ€¦' : 'Listening for your requestâ€¦')
     }
 
     recognition.onerror = (event: any) => {
@@ -387,7 +455,7 @@ export default function VoiceControl({ onCommand }: VoiceControlProps) {
           {wakeListening ? 'Wake On' : 'Wake'}
         </button>
         <button type="button" onClick={toggle} aria-label={listening ? 'Stop voice input' : 'Start voice command or dictation'} title="Voice command / dictation" className={listening ? 'flex items-center gap-2 rounded-full border border-red-400/50 bg-red-500/20 px-4 py-3 text-sm font-medium text-red-100' : 'flex items-center gap-2 rounded-full border border-cyan-400/40 bg-slate-950 px-4 py-3 text-sm font-medium text-cyan-100 hover:bg-cyan-400/10'}>
-          <span aria-hidden="true">{listening ? '■' : '🎙'}</span>
+          <span aria-hidden="true">{listening ? 'â– ' : 'ðŸŽ™'}</span>
           {listening ? 'Stop' : 'Voice'}
         </button>
       </div>

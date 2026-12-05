@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Capacitor } from '@capacitor/core'
-import { API_URL, apiFetch, readJson, setSession, type AuthUser } from '../services/api'
+import { API_URL, OAUTH_API_URL, apiFetch, readJson, setSession, type AuthUser } from '../services/api'
 
 type Props = { onAuthenticated: () => void }
 
@@ -27,7 +27,7 @@ export default function AuthScreen({ onAuthenticated }: Props) {
 
   useEffect(() => {
     let active = true
-    apiFetch('/api/auth/providers', { headers: { Accept: 'application/json' } })
+    fetch(OAUTH_API_URL + '/api/auth/providers', { headers: { Accept: 'application/json' } })
       .then(r => { if (!r.ok) throw new Error('Provider status unavailable'); return r.json() })
       .then(data => {
         if (active && Array.isArray(data.providers)) {
@@ -164,7 +164,15 @@ export default function AuthScreen({ onAuthenticated }: Props) {
           <div className="grid grid-cols-2 gap-2">
             {providers.map(provider => (
               <button key={provider.id} type="button" disabled={!provider.configured}
-                onClick={() => { window.location.href = API_URL + '/api/auth/oauth/' + provider.id + '/start' }}
+                onClick={() => {
+                  const startUrl = new URL(OAUTH_API_URL + '/api/auth/oauth/' + provider.id + '/start')
+                  const desktopBridge = (window as Window & { visionaryNexusDesktop?: { isDesktop?: boolean } }).visionaryNexusDesktop
+                  startUrl.searchParams.set(
+                    'frontend_origin',
+                    desktopBridge?.isDesktop ? 'visionary-nexus://auth' : window.location.origin,
+                  )
+                  window.location.assign(startUrl.toString())
+                }}
                 title={provider.configured ? provider.name : provider.name + ' setup required'}
                 className="rounded-xl border border-white/10 bg-white/[0.04] px-3 py-3 text-xs font-semibold text-slate-200 transition hover:border-cyan-400/50 hover:bg-cyan-400/10 disabled:cursor-not-allowed disabled:opacity-40">
                 {provider.name}{!provider.configured && <span className="mt-1 block text-[9px] font-normal text-slate-500">SETUP REQUIRED</span>}
@@ -201,6 +209,12 @@ export default function AuthScreen({ onAuthenticated }: Props) {
           </button>
         </form>
         <p className="mt-5 text-center text-[10px] leading-relaxed text-slate-500">Your account is stored by the Visionary Nexus backend. Passwords are hashed before storage.</p>
+        <p className="mt-4 text-center text-[11px] text-slate-500">
+          Need the Windows desktop companion?{' '}
+          <a href="/download" className="font-semibold text-white underline decoration-white/30 underline-offset-4 transition hover:text-slate-300">
+            Download it here
+          </a>
+        </p>
       </div>
     </div>
   )

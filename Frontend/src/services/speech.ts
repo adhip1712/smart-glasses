@@ -7,6 +7,25 @@ import { API_URL } from './api'
  */
 let speechRun = 0
 let activeAudio: HTMLAudioElement | null = null
+let speechUnlocked = false
+
+// Prime browser speech during a real user gesture. Local action replies may be
+// produced after an async Companion call, outside the original click event.
+function unlockBrowserSpeech() {
+  if (speechUnlocked || typeof window === 'undefined' || !('speechSynthesis' in window)) return
+  speechUnlocked = true
+  try { window.speechSynthesis.resume() } catch { speechUnlocked = false }
+}
+if (typeof window !== 'undefined') {
+  window.addEventListener('pointerdown', unlockBrowserSpeech, { passive: true })
+  window.addEventListener('keydown', unlockBrowserSpeech)
+}
+
+function announceSpeechState(speaking: boolean) {
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('visionary:assistant-speech', { detail: { speaking } }))
+  }
+}
 
 type SpeechOptions = {
   onStart?: () => void
@@ -109,6 +128,7 @@ export function speakText(value: string, options: SpeechOptions = {}): boolean {
   if (!text) return false
 
   const run = ++speechRun
+  announceSpeechState(true)
   if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
     window.speechSynthesis.cancel()
   }
@@ -139,10 +159,14 @@ export function speakText(value: string, options: SpeechOptions = {}): boolean {
         }
         await playBrowserSpeech(chunk, run, notifyStarted)
       }
-      if (run === speechRun) options.onEnd?.()
+      if (run === speechRun) {
+        options.onEnd?.()
+        announceSpeechState(false)
+      }
     } catch (error) {
       if (run !== speechRun) return
       options.onError?.(error instanceof Error ? error.message : 'Speech playback failed.')
+      announceSpeechState(false)
     }
   })()
   return true
@@ -150,6 +174,7 @@ export function speakText(value: string, options: SpeechOptions = {}): boolean {
 
 export function stopSpeaking(): void {
   speechRun += 1
+  announceSpeechState(false)
   if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
     window.speechSynthesis.cancel()
   }

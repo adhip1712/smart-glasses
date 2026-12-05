@@ -13,6 +13,8 @@ export default defineConfig(({ mode }) => {
 
   return {
     base: process.env.FIGMA_PUBLIC_URL ? `${process.env.FIGMA_PUBLIC_URL}/` : '/',
+    // Serve installer assets from the existing capitalized Public folder.
+    publicDir: path.resolve(__dirname, 'Public'),
     build: {
       sourcemap: emitSourcemaps ? 'inline' : false,
       minify: !emitSourcemaps,
@@ -43,7 +45,7 @@ react(),
       // of calling 127.0.0.1 from the browser.
       proxy: {
         '/api': {
-          target: process.env.VITE_BACKEND_URL || 'http://127.0.0.1:8000',
+          target: process.env.VITE_BACKEND_URL || 'http://127.0.0.1:8001',
           changeOrigin: true,
         },
       },
@@ -58,7 +60,7 @@ react(),
       port: parseInt(process.env.PORT || '8443'),
       proxy: {
         '/api': {
-          target: process.env.VITE_BACKEND_URL || 'http://127.0.0.1:8000',
+          target: process.env.VITE_BACKEND_URL || 'http://127.0.0.1:8001',
           changeOrigin: true,
         },
       },

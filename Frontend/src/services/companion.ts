@@ -16,7 +16,7 @@ export class CompanionConnectionError extends Error {
   }
 }
 
-/** Browser-to-local-Companion bridge. Automation stays on this Windows PC. */
+/** Browser-to-local desktop automation bridge. The runtime is bundled and managed by the Visionary Nexus Windows app. */
 export async function companionRequest<T = any>(
   path: string,
   method: 'GET' | 'POST' = 'GET',
@@ -37,15 +37,15 @@ export async function companionRequest<T = any>(
     })
     const data = await response.json().catch(() => null)
     if (!response.ok && !data?.requires_confirmation) {
-      throw new CompanionConnectionError(data?.error || `Windows Companion returned ${response.status}.`)
+      throw new CompanionConnectionError(data?.error || `Visionary Nexus desktop automation returned ${response.status}.`)
     }
     return data as T
   } catch (error) {
     if (error instanceof CompanionConnectionError) throw error
     if (error instanceof DOMException && error.name === 'AbortError') {
-      throw new CompanionConnectionError('Windows Companion did not respond in time.')
+      throw new CompanionConnectionError('Visionary Nexus desktop automation did not respond in time.')
     }
-    throw new CompanionConnectionError('Cannot reach Windows Companion at 127.0.0.1:8765. Start the Companion on this PC and allow local-network access in Chrome.')
+    throw new CompanionConnectionError('Cannot reach Visionary Nexus desktop automation. Restart the Visionary Nexus Windows app and allow local-network access if prompted.')
   } finally {
     window.clearTimeout(timeout)
   }

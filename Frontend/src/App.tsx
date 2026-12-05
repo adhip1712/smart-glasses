@@ -1,4 +1,4 @@
-﻿import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import SpatialDashboard from './components/SpatialDashboard'
 import AIAssistant from './components/AIAssistant'
 import Vision from './components/Vision'
@@ -10,16 +10,18 @@ import Device from './components/Device'
 import Settings from './components/Settings'
 import WhatsApp from './components/WhatsApp'
 import Calling from './components/Calling'
-import { apiFetch, readJson } from './services/api'
+import { apiFetch, OAUTH_API_URL, readJson } from './services/api'
 import VoiceControl from './components/VoiceControl'
-import { speakText } from './services/speech'
-import { parseMusicCommand, publishMusicCommand, type MusicCommandAction } from './services/voiceMusic'
+import { speakText, stopSpeaking } from './services/speech'
+import { parseMusicCommand, publishMusicCommand, openNamedYouTubeWindow, type MusicCommandAction } from './services/voiceMusic'
 import { parseCallIntent } from './services/callIntent'
 import { parseWhatsAppMessageIntent } from './services/whatsappIntent'
 import { readMusicPreferenceConfig, resolveMusicServiceFromCommand } from './services/preferences'
+import { executeAiWindowsAgent, executeUniversalAppCommand, executeWindowsUiCommand, executeWebsiteMusicCommand, getUniversalAppContext, rememberSuccessfulAppAction, setPreferredApp, type AppCategory } from '../../UniversalAppControl/frontend'
 import IntroSplash from './components/IntroSplash'
 import AuthScreen from './components/AuthScreen'
-import { getToken, getStoredUser, setSession } from './services/api'
+import DownloadPage from './components/DownloadPage'
+import { getToken, getStoredUser, getSessionApiUrl, setSession } from './services/api'
 
 // Share the one-time ticket exchange across React StrictMode effect replays.
 let oauthExchangeTicket: string | null = null
@@ -72,12 +74,6 @@ const BellIcon = () => (
     <path d="M18 8a6 6 0 1 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" /><path d="M13.7 21a2 2 0 0 1-3.4 0" />
   </svg>
 )
-const WhatsAppIcon = () => (
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" className="w-5 h-5">
-    <path d="M20.5 11.5a8.5 8.5 0 0 1-12.6 7.4L3 20l1.2-4.7A8.5 8.5 0 1 1 20.5 11.5Z" />
-    <path d="M8.5 8.5c.5 2.8 2.2 4.5 5 5l1.2-1.2 2 1c-.2 1.3-1.1 2-2.4 2-3.8-.5-6.6-3.3-7.1-7.1 0-1.3.7-2.2 2-2.4l1 2-1.7 1.7Z" />
-  </svg>
-)
 const PhoneIcon = () => (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" className="w-5 h-5">
     <path d="M5 3h4l2 5-3 2a15 15 0 0 0 6 6l2-3 5 2v4a2 2 0 0 1-2 2C10 21 3 14 3 5a2 2 0 0 1 2-2Z" strokeLinecap="round" strokeLinejoin="round" />
@@ -94,12 +90,8 @@ const tabs = [
   { id: 'dashboard' as Tab, label: 'Dashboard', Icon: DashIcon },
   { id: 'ai' as Tab, label: 'AI Assistant', Icon: AIIcon },
   { id: 'vision' as Tab, label: 'Vision', Icon: EyeIcon },
-  { id: 'music' as Tab, label: 'Music', Icon: MusicIcon },
-  { id: 'weather' as Tab, label: 'Weather', Icon: WeatherIcon },
-  { id: 'nav' as Tab, label: 'Navigation', Icon: NavIcon },
   { id: 'notifications' as Tab, label: 'Notifications', Icon: BellIcon },
-  { id: 'whatsapp' as Tab, label: 'WhatsApp', Icon: WhatsAppIcon },
-  { id: 'calling' as Tab, label: 'Calling', Icon: PhoneIcon },
+  { id: 'calling' as Tab, label: 'Calling & WhatsApp', Icon: PhoneIcon },
   { id: 'device' as Tab, label: 'Device', Icon: ChipIcon },
   { id: 'settings' as Tab, label: 'Settings', Icon: GearIcon },
 ]
@@ -109,6 +101,26 @@ interface SystemStatus {
   aiProvider: string
   glassesOnline: number
   wifiLabel: string
+}
+
+function quickCalculation(spoken: string): string | null {
+  const match = spoken.toLowerCase().replace(/,/g, '').trim().match(
+    /^(?:(?:hey\s+)?(?:what is|what's|calculate|compute)\s+)?(-?\d+(?:\.\d+)?)\s*(times|multiplied by|multiply|plus|added to|minus|divided by|over|[x*+/-])\s*(-?\d+(?:\.\d+)?)\??$/
+  )
+  if (!match) return null
+  const left = Number(match[1])
+  const right = Number(match[3])
+  const operator = match[2]
+  let answer: number
+  if (operator === 'times' || operator === 'multiplied by' || operator === 'multiply' || operator === 'x' || operator === '*') answer = left * right
+  else if (operator === 'plus' || operator === 'added to' || operator === '+') answer = left + right
+  else if (operator === 'minus' || operator === '-') answer = left - right
+  else {
+    if (right === 0) return 'Division by zero is undefined.'
+    answer = left / right
+  }
+  if (!Number.isFinite(answer)) return null
+  return String(left) + ' ' + operator + ' ' + String(right) + ' is ' + String(Number(answer.toPrecision(10))) + '.'
 }
 
 export default function App() {
@@ -130,12 +142,13 @@ export default function App() {
   useEffect(() => {
     document.title = authenticated && storedUser
       ? displayName + ' | VN-' + storedUser.id
-      : 'Visionary Nexus'
+      : 'Minin'
   }, [authenticated, displayName, storedUser?.id])
 
   // Play the intro once when a browser tab session starts. Ordinary refreshes
   // keep the session marker; a hard-refresh shortcut clears it before reload.
   const [showIntro, setShowIntro] = useState(() => {
+    if (window.location.pathname === '/download') return false
     const params = new URLSearchParams(window.location.search)
     const isOAuthReturn = params.has('oauth_ticket') || params.has('oauth_error')
     try {
@@ -169,14 +182,14 @@ export default function App() {
           if (oauthExchangeTicket !== oauthTicket || !oauthExchangePromise) {
             oauthExchangeTicket = oauthTicket
             oauthExchangePromise = (async () => {
-              const response = await apiFetch('/api/auth/oauth/exchange', { method: 'POST', body: JSON.stringify({ ticket: oauthTicket }) })
+              const response = await fetch(OAUTH_API_URL + '/api/auth/oauth/exchange', { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ ticket: oauthTicket }) })
               const payload = await readJson<{ access_token?: string; user?: { id:number; email:string; display_name:string|null } }>(response)
               return { ok: response.ok, data: payload }
             })()
           }
           const { ok, data } = await oauthExchangePromise
           if (!ok || !data?.access_token || !data.user) throw new Error('Social sign-in could not be completed.')
-          setSession(data.access_token, data.user)
+          setSession(data.access_token, data.user, OAUTH_API_URL)
           window.history.replaceState({}, document.title, '/')
           if (mounted) { setAuthenticated(true); setShowIntro(false) }
         } catch {
@@ -194,7 +207,19 @@ export default function App() {
         return
       }
       try {
-        const response = await apiFetch('/api/auth/session')
+        const sessionApiUrl = getSessionApiUrl()
+        let response = sessionApiUrl
+          ? await fetch(sessionApiUrl + '/api/auth/session', { headers: { Authorization: 'Bearer ' + token, Accept: 'application/json' } })
+          : await apiFetch('/api/auth/session')
+        // Existing Google sessions may predate the saved auth-provider marker.
+        // If local validation rejects one, validate it against the OAuth backend once.
+        if (!response.ok && !sessionApiUrl) {
+          const oauthResponse = await fetch(OAUTH_API_URL + '/api/auth/session', { headers: { Authorization: 'Bearer ' + token, Accept: 'application/json' } })
+          if (oauthResponse.ok) {
+            response = oauthResponse
+            setSession(token, getStoredUser(), OAUTH_API_URL)
+          }
+        }
         if (!response.ok) throw new Error('Session expired')
         if (mounted) setAuthenticated(true)
       } catch {
@@ -242,10 +267,67 @@ export default function App() {
   }, [])
 
   useEffect(() => {
-    if (activeTab !== 'ai' || !pendingVoiceCommand) return
+    if (!pendingVoiceCommand) return
     window.dispatchEvent(new CustomEvent('visionary:voice-command', { detail: { text: pendingVoiceCommand, activeTab: 'ai' } }))
     setPendingVoiceCommand('')
-  }, [activeTab, pendingVoiceCommand])
+  }, [pendingVoiceCommand])
+
+  useEffect(() => {
+    let speaking = false
+    let pausePending = false
+    let pausedByCompanion = false
+    let resumeAfterPause = false
+    let disposed = false
+
+    const resumeDesktopAudio = async () => {
+      if (pausePending) {
+        resumeAfterPause = true
+        return
+      }
+      if (!pausedByCompanion) return
+      try {
+        const response = await fetch('http://127.0.0.1:8765/audio/focus/resume', { method: 'POST' })
+        if (response.ok) pausedByCompanion = false
+      } catch {
+        // The local companion may be offline; do not block speech playback.
+      }
+    }
+
+    const pauseDesktopAudio = async () => {
+      if (pausePending || pausedByCompanion) return
+      pausePending = true
+      try {
+        const response = await fetch('http://127.0.0.1:8765/audio/focus/pause', { method: 'POST' })
+        const result = await response.json().catch(() => null)
+        pausedByCompanion = Boolean(response.ok && result?.success && result?.paused)
+      } catch {
+        // Local app audio control is optional; internal music still pauses in Music.tsx.
+      } finally {
+        pausePending = false
+        if ((disposed || !speaking || resumeAfterPause) && pausedByCompanion) {
+          resumeAfterPause = false
+          void resumeDesktopAudio()
+        }
+      }
+    }
+
+    const onSpeechState = (event: Event) => {
+      speaking = (event as CustomEvent<{ speaking?: boolean }>).detail?.speaking === true
+      if (speaking) {
+        resumeAfterPause = false
+        void pauseDesktopAudio()
+      } else {
+        void resumeDesktopAudio()
+      }
+    }
+
+    window.addEventListener('visionary:assistant-speech', onSpeechState)
+    return () => {
+      disposed = true
+      window.removeEventListener('visionary:assistant-speech', onSpeechState)
+      if (pausedByCompanion && !pausePending) void resumeDesktopAudio()
+    }
+  }, [])
 
   // Spotify redirects back to this SPA route; mount the Music tab so
   // SpotifyMusic can validate the OAuth state and exchange the PKCE code.
@@ -253,33 +335,93 @@ export default function App() {
     if (window.location.pathname === '/spotify/callback') setActiveTab('music')
   }, [])
 
-  const routeMusicCommand = (action: MusicCommandAction, query: string, text: string) => {
-    const config = readMusicPreferenceConfig()
-    const service = resolveMusicServiceFromCommand(text, config.service)
-    const externalPlayback = service === 'Spotify' || (service === 'YouTube' && config.destination === 'website')
+  const routeVoiceMusic = async (action: MusicCommandAction, query: string, text: string) => {
+    const preferenceConfig = readMusicPreferenceConfig()
+    const preferredService = resolveMusicServiceFromCommand(text, preferenceConfig.service)
+    const destination = preferenceConfig.destination
 
-    if (externalPlayback && ['pause', 'stop', 'resume', 'next', 'previous'].includes(action)) {
-      speakText('I cannot control playback in an external website player from Visionary Nexus yet. Use the player controls.')
+    if (preferredService.toLowerCase() !== 'spotify') {
+      const result = await executeWebsiteMusicCommand(preferredService, action, query)
+      if (result.success && (action !== 'play' || result.verified)) {
+        rememberSuccessfulAppAction(preferredService, 'music', action)
+      }
+      speakText(result.message)
       return
     }
 
-    if (service === 'Spotify') {
-      const url = query ? 'https://open.spotify.com/search/' + encodeURIComponent(query) : 'https://open.spotify.com/'
-      const opened = window.open(url, 'visionary-nexus-spotify')
-      speakText(opened ? 'Spotify opened in a new tab. Playback may require a Spotify Premium account.' : 'The Spotify tab was blocked. Allow pop-ups for Visionary Nexus and try again.')
+    if (preferredService.toLowerCase() === 'spotify') {
+      try {
+        if (['pause', 'stop', 'resume', 'next', 'previous'].includes(action)) {
+          const spotifyAction = action === 'next' ? 'next'
+            : action === 'previous' ? 'previous'
+            : action === 'pause' ? 'pause'
+            : action === 'resume' ? 'resume'
+            : action === 'stop' ? 'stop' : 'play_pause'
+          const response = await fetch('http://127.0.0.1:8765/spotify/control', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ action: spotifyAction }),
+          })
+          const result = await response.json().catch(() => null)
+          if (!response.ok || !result?.success) throw new Error(result?.error || 'Spotify media control failed.')
+          if (result?.verified) rememberSuccessfulAppAction('Spotify', 'music', action, ['spotify', 'music'])
+          speakText(result?.verified
+            ? `Spotify ${result.playback_state || action} confirmed. ${result.now_playing || ''}`
+            : `Spotify received ${action}, but its playback state could not be verified.`)
+          return
+        }
+
+        const endpoint = action === 'open' && !query ? '/launch' : action === 'play' ? '/spotify/play' : '/spotify/search'
+        const payload = endpoint === '/launch' ? { app: 'Spotify' } : { query: query || 'phonk' }
+        const response = await fetch('http://127.0.0.1:8765' + endpoint, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        })
+        const result = await response.json().catch(() => null)
+        if (!response.ok || !result?.success) throw new Error(result?.error || 'Spotify could not complete the request.')
+        if (result?.verified) rememberSuccessfulAppAction('Spotify', 'music', action, ['spotify', 'music'])
+        speakText(action === 'play'
+          ? result?.verified && result?.playback_started
+            ? `Playing your ${result.playlist} playlist. ${result.now_playing || 'Playback started.'}`
+            : `Spotify did not confirm playback. ${result?.error || 'The requested playlist was not found.'}`
+          : action === 'search' ? `Searched Spotify for ${query}.` : 'Opened Spotify.')
+      } catch (error) {
+        const detail = error instanceof Error ? error.message : 'Unknown companion error.'
+        speakText(`I couldn't control Spotify from this browser. Check that the Visionary Nexus Windows Companion is running. ${detail}`)
+      }
       return
     }
 
-    if (service === 'YouTube' && config.destination === 'website' && ['play', 'search', 'open'].includes(action)) {
-      const url = query ? 'https://www.youtube.com/results?search_query=' + encodeURIComponent(query) : 'https://www.youtube.com/'
-      const opened = window.open(url, 'visionary-nexus-youtube')
-      if (!opened) speakText('The YouTube tab was blocked. Allow pop-ups for Visionary Nexus and try again.')
+    if (['pause', 'stop', 'resume', 'next', 'previous'].includes(action) && destination === 'website') {
+      speakText('I cannot verify playback controls in an external music website yet. Use the player controls.')
+      return
+    }
+
+    if (destination === 'website' && ['play', 'search', 'open'].includes(action)) {
+      const url = query
+        ? 'https://www.youtube.com/results?search_query=' + encodeURIComponent(query)
+        : 'https://www.youtube.com/'
+      if (!openNamedYouTubeWindow(url)) {
+        speakText('The YouTube tab was blocked. Allow pop-ups for Visionary Nexus and try again.')
+      }
       return
     }
 
     setActiveTab('music')
-    publishMusicCommand({ activeTab: 'music', provider: 'youtube', source: 'voice', intent: 'music', action, query, text })
+    publishMusicCommand({
+      activeTab: 'music',
+      provider: 'youtube',
+      source: 'voice',
+      intent: 'music',
+      action,
+      query,
+      text,
+    })
   }
+
+  if (window.location.pathname === '/download') {
+    return <DownloadPage />
+  }
+
   if (!authReady) {
     return <div className="min-h-screen bg-[#030b20]" aria-label="Restoring session" />
   }
@@ -340,7 +482,7 @@ export default function App() {
         </nav>
 
         <div className="sidebar-footer">
-          <p><span className="sidebar-trust-mark">N</span> Your world. Only yours.</p>
+          <p><span className="sidebar-trust-mark">M</span> Your world. Only yours.</p>
           <button type="button" onClick={() => setActiveTab('settings')}>
             {avatarUrl ? <img className="avatar" src={avatarUrl} alt="" /> : <span className="avatar">{userInitialsText}</span>}
             <span>
@@ -349,6 +491,12 @@ export default function App() {
             </span>
             <span className="profile-arrow">?</span>
           </button>
+          <a href="/download" className="mt-3 flex items-center justify-center gap-2 rounded-lg border border-white/15 px-3 py-2 text-[10px] tracking-[0.14em] text-white/55 transition hover:border-white/35 hover:text-white">
+            <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
+              <path d="M12 3v12m0 0 4-4m-4 4-4-4M4 17v3h16v-3" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+            DOWNLOAD COMPANION
+          </a>
         </div>
       </aside>
 
@@ -371,6 +519,16 @@ export default function App() {
           </div>
         </header>
         <VoiceControl onCommand={async (spoken) => {
+          const stopRequest = /^(?:(?:visionary nexus|please stop|pls stop|stop|stop speaking|stop talking|stop telling me(?: through (?:the )?speaker)?|stop reading|stop narration|be quiet|quiet|silence|no more|no more audio|no more speaking|no more talking|mute (?:the )?voice|don't speak|do not speak|don't talk|do not talk|i don't hear no more|i don't hear any more|i do not hear any more|i don't want to hear any more|i don't want to hear anymore|i don't need audio|i don't want audio|that's enough|enough)(?:\s+(?:now|please|anymore|any more))?)$/i.test(spoken.trim())
+          if (stopRequest) {
+            stopSpeaking()
+            return
+          }
+          const calculation = quickCalculation(spoken)
+          if (calculation) {
+            speakText(calculation)
+            return
+          }
           const callIntent = parseCallIntent(spoken)
           if (callIntent) {
             setPendingCallRequest(callIntent)
@@ -381,24 +539,103 @@ export default function App() {
           const whatsappMessage = parseWhatsAppMessageIntent(spoken)
           if (whatsappMessage) {
             setPendingWhatsAppDraft(whatsappMessage)
-            setActiveTab('whatsapp')
+            setActiveTab('calling')
             speakText(whatsappMessage.message
               ? 'Opening WhatsApp for ' + whatsappMessage.recipient + '. Review the message and press Send.'
               : 'Opening the WhatsApp chat for ' + whatsappMessage.recipient + '.')
             return
           }
-          const musicCommand = parseMusicCommand(spoken)
-          if (musicCommand) {
-            routeMusicCommand(musicCommand.action, musicCommand.query, spoken)
+          let pendingGame = ''
+          try { pendingGame = localStorage.getItem('visionary-pending-game') || '' } catch { /* storage may be disabled */ }
+          if (pendingGame && /^(?:on my phone|on phone|mobile|phone)$/i.test(spoken.trim())) {
+            try { localStorage.removeItem('visionary-pending-game') } catch { /* storage may be disabled */ }
+            speakText('Android game launching is not connected in this local Windows-first build yet. I have not launched another app.')
             return
           }
-
+          if (pendingGame && /^(?:in chat|here|chat|not on phone|play it here|you decide|your choice|choose for me)$/i.test(spoken.trim())) {
+            setActiveTab('ai')
+            setPendingVoiceCommand('in chat')
+            return
+          }
+          const gameMatch = spoken.trim().match(/^(?:(?:hey|okay|ok)\s+)?(?:vision(?:ary nexus)?[,: ]*)?(?:please\s+)?(?:play|start|launch)(?:\s+(?:a|the))?\s+(?:game of\s+)?(chess|sudoku|snake|solitaire|checkers|wordle|tetris|twenty questions)(?:\s+game)?[.!?]*$/i)
+          if (gameMatch) {
+            try { localStorage.setItem('visionary-pending-game', gameMatch[1].toLowerCase()) } catch { /* storage may be disabled */ }
+            speakText('Do you want to play ' + gameMatch[1] + ' on your connected Android phone, or play an AI-led text game here in Visionary Nexus chat?')
+            return
+          }
+          const directYouTubeOpen = /^(?:(?:open|launch|go to)\s+)?(?:yt|youtub|youtube)(?:\s+website)?$/i.test(spoken.trim())
+          if (directYouTubeOpen) {
+            routeVoiceMusic('open', '', spoken)
+            return
+          }
+          // Explicit website targets take priority over generic music/video intent.
+          // This applies to any domain, not just neal.fun.
+          const explicitWebsiteActivity = spoken.trim().match(/^(?:(?:hey|okay|ok) +)?(?:i +)?(?:want +to +)?(?:please +)?(?:play|start|launch|open) +(.+?) +(?:on|at) +((?:https?:[/][/])?(?:www[.])?[a-z0-9-]+(?:[.][a-z]{2,})+(?:[/][^ ]*)?)[.!?]*$/i)
+          if (explicitWebsiteActivity) {
+            const activity = explicitWebsiteActivity[1].trim()
+            const website = explicitWebsiteActivity[2].replace(/[.!?]+$/, '')
+            const baseUrl = new URL(/^https?:\/\//i.test(website) ? website : 'https://' + website)
+            const activitySlug = activity.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
+            const directTarget = baseUrl.pathname !== '/' ? baseUrl.toString() : new URL('/' + activitySlug + '/', baseUrl.origin).toString()
+            const direct = await executeUniversalAppCommand('open ' + directTarget, activity)
+            const directEvidence = direct.websiteInspection
+              ? [direct.websiteInspection.title, ...direct.websiteInspection.visible_text, ...direct.websiteInspection.controls.map(control => control.name)].join(' ').toLowerCase()
+              : ''
+            const activityWords = activity.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().split(/\s+/).filter(word => word.length > 2)
+            const directMatch = activityWords.length > 0 && activityWords.every(word => directEvidence.includes(word))
+            if (direct.handled && directMatch) {
+              speakText((direct.message || ('Opened ' + website + '.')) + ' The requested activity page is open.')
+              return
+            }
+            const root = await executeUniversalAppCommand('open ' + website)
+            if (!root.handled || !/opened /i.test(root.message || '')) {
+              speakText(root.message || direct.message || 'I could not open the requested website.')
+              return
+            }
+            const aiSelected = await executeAiWindowsAgent('play ' + activity)
+            if (aiSelected.handled) {
+              speakText((root.message || ('Opened ' + website + '.')) + ' ' + (aiSelected.message || 'The AI Windows agent handled the request.'))
+              return
+            }
+            const selected = await executeWindowsUiCommand('play ' + activity)
+            speakText((root.message || ('Opened ' + website + '.')) + ' ' + (selected.message || 'I could not verify that the requested activity opened.'))
+            return
+          }
+          const musicCommand = parseMusicCommand(spoken)
+          if (musicCommand) {
+            routeVoiceMusic(musicCommand.action, musicCommand.query, spoken)
+            return
+          }
+          const preferenceMatch = spoken.match(/^(?:please\s+)?(?:use|prefer|set)\s+(.+?)\s+(?:as|for)\s+(music|video|browser|maps|messaging|games|productivity)(?:\s+app)?[.!?]*$/i)
+          if (preferenceMatch) {
+            const categories: Record<string, AppCategory> = { music: 'music', video: 'video', browser: 'browser', maps: 'maps', messaging: 'messaging', games: 'games', productivity: 'productivity' }
+            const category = categories[preferenceMatch[2].toLowerCase()]
+            setPreferredApp(category, preferenceMatch[1].trim())
+            speakText('Saved ' + preferenceMatch[1].trim() + ' as your preferred ' + category + ' app.')
+            return
+          }
+          const aiWindowsAction = await executeAiWindowsAgent(spoken)
+          if (aiWindowsAction.handled) {
+            speakText(aiWindowsAction.message || 'The AI Windows agent handled the request.')
+            return
+          }
+          const windowsAction = await executeWindowsUiCommand(spoken)
+          if (windowsAction.handled) {
+            speakText(windowsAction.message || 'The Windows action was handled.')
+            return
+          }
+          const universalAction = await executeUniversalAppCommand(spoken)
+          if (universalAction.handled) {
+            speakText(universalAction.message || 'I handled that app request.')
+            return
+          }
           try {
             const response = await apiFetch('/api/intent/classify', {
               method: 'POST',
               body: JSON.stringify({
                 message: spoken,
                 context: { active_tab: activeTab },
+                app_knowledge: getUniversalAppContext(),
               }),
             })
             const intent = await readJson<{
@@ -413,18 +650,15 @@ export default function App() {
             const routedIntent = (intent?.intent || 'general').toLowerCase()
             const polished = intent?.polished_text?.trim() || spoken
             if (routedIntent === 'music') {
-              routeMusicCommand(
-                (['play', 'search', 'open', 'pause', 'stop', 'resume', 'next', 'previous'].includes(String(intent?.action))
-                  ? intent?.action as MusicCommandAction
-                  : 'play'),
-                intent?.query || '',
-                polished,
-              )
+              const action = (['play', 'search', 'open', 'pause', 'stop', 'resume', 'next', 'previous'].includes(String(intent?.action))
+                ? intent?.action as MusicCommandAction
+                : 'play')
+              routeVoiceMusic(action, intent?.query || '', polished)
               return
             }
             if (routedIntent === 'whatsapp') {
               setPendingWhatsAppDraft({ recipient: intent?.recipient || '', message: intent?.message_text || '' })
-              setActiveTab('whatsapp')
+              setActiveTab('calling')
               speakText(intent?.recipient && intent?.message_text
                 ? `Preparing a WhatsApp message to ${intent.recipient}. Review it and open WhatsApp to send.`
                 : 'Open WhatsApp to choose the recipient and complete the message.')
@@ -432,13 +666,15 @@ export default function App() {
             }
             if (routedIntent === 'navigation' && intent?.destination) {
               speakText(`Getting directions to ${intent.destination}.`)
-              setNavigationDestination(intent.destination)
-              setActiveTab('nav')
-              window.dispatchEvent(new CustomEvent('visionary:navigate', { detail: { destination: intent.destination } }))
+              window.open('https://www.google.com/maps/dir/?api=1&destination=' + encodeURIComponent(intent.destination), '_blank', 'noopener,noreferrer')
+              return
+            }
+            if (routedIntent === 'weather') {
+              setActiveTab('ai')
+              setPendingVoiceCommand(polished)
               return
             }
             const intentTabs: Partial<Record<string, Tab>> = {
-              weather: 'weather',
               vision: 'vision',
               audio: 'ai',
               dashboard: 'dashboard',
@@ -448,7 +684,8 @@ export default function App() {
               settings: 'settings',
             }
             const destinationTab = intentTabs[routedIntent]
-            if (destinationTab && routedIntent !== 'general') {
+            const explicitAiNavigation = /^(?:open|show|switch to|go to)\s+(?:the\s+)?(?:ai|assistant|audio)(?:\s+(?:assistant|tab))?$/i.test(spoken.trim())
+            if (destinationTab && routedIntent !== 'general' && (!['ai', 'audio'].includes(routedIntent) || explicitAiNavigation)) {
               speakText(`Opening ${routedIntent}.`)
               setActiveTab(destinationTab)
               if (routedIntent === 'vision') {
@@ -457,22 +694,19 @@ export default function App() {
               return
             }
             setPendingVoiceCommand(polished)
-            setActiveTab('ai')
           } catch (error) {
             console.warn('AI voice understanding unavailable; forwarding speech to the AI Assistant.', error)
-            speakText('I could not classify that request yet. Opening the AI Assistant.')
+            speakText('I could not classify that request. I will answer without changing your tab.')
             setPendingVoiceCommand(spoken)
-            setActiveTab('ai')
           }
         }} />
         <div className="page-content animate-slide-in vn-content">
           {activeTab === 'dashboard' && <SpatialDashboard setActiveTab={setActiveTab} displayName={displayName} backendOnline={status.backend} glassesOnline={status.glassesOnline} />}
-          {activeTab === 'ai' && <AIAssistant
-            onNavigate={(destination) => { setNavigationDestination(destination); setActiveTab('nav') }}
-            onMusic={() => setActiveTab('music')}
-            onWhatsAppDraft={(draft) => { setPendingWhatsAppDraft(draft); setActiveTab('whatsapp') }}
-            onCallRequest={(request) => { setPendingCallRequest(request); setActiveTab('calling') }}
-          />}
+          <div style={{ display: activeTab === 'ai' ? 'block' : 'none' }} aria-hidden={activeTab !== 'ai'}>
+            <AIAssistant
+              onNavigate={(destination) => { window.open('https://www.google.com/maps/dir/?api=1&destination=' + encodeURIComponent(destination), '_blank', 'noopener,noreferrer') }}
+            />
+          </div>
           {activeTab === 'vision' && <Vision />}
           {/* Keep Music mounted while other tabs are open so playback and playlist editing continue. */}
           <div style={{ display: activeTab === 'music' ? 'block' : 'none' }} aria-hidden={activeTab !== 'music'}>
@@ -481,13 +715,21 @@ export default function App() {
           {activeTab === 'weather' && <Weather />}
           {activeTab === 'nav' && <Navigation initialDestination={navigationDestination} />}
           {activeTab === 'notifications' && <Notifications />}
-          {activeTab === 'whatsapp' && <WhatsApp initialDraft={pendingWhatsAppDraft} onDraftConsumed={consumeWhatsAppDraft} />}
-          {activeTab === 'calling' && <Calling initialRequest={pendingCallRequest} onRequestConsumed={consumeCallRequest} />}
+          {activeTab === 'calling' && (
+            <div className="space-y-8">
+              <Calling initialRequest={pendingCallRequest} onRequestConsumed={consumeCallRequest} />
+              <div className="border-t border-white/10 pt-6">
+                <WhatsApp initialDraft={pendingWhatsAppDraft} onDraftConsumed={consumeWhatsAppDraft} />
+              </div>
+            </div>
+          )}
           {activeTab === 'device' && <Device />}
           {activeTab === 'settings' && <Settings onSignOut={() => {
+            setSession(null, null)
             setAuthenticated(false)
             setShowIntro(false)
             setActiveTab('dashboard')
+            window.history.replaceState({}, document.title, '/')
           }} />}
         </div>
       </section>
@@ -495,6 +737,3 @@ export default function App() {
     </div>
   )
 }
-
-
-

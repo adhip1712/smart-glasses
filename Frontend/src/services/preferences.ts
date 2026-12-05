@@ -1,4 +1,4 @@
-﻿export type PreferenceKind = 'category' | 'value'
+export type PreferenceKind = 'category' | 'value'
 export type UserPreferenceRow = { id?: string; category: string; value: string }
 export type MusicPreferenceConfig = {
   service: string
@@ -55,7 +55,7 @@ export function normalizePreference(value: string, kind: PreferenceKind): string
   if (aliases[lower]) return aliases[lower]
 
   const known = kind === 'category'
-    ? ['Music', 'Player', 'Assistant', 'Voice', 'Navigation', 'Messaging']
+    ? ['Music', 'Player', 'Assistant', 'Voice', 'Navigation', 'Messaging', 'Calling']
     : ['Spotify', 'YouTube', 'YouTube Music', 'Apple Music', 'SoundCloud', 'Piped', 'Invidious']
   const candidate = known
     .map(item => ({
@@ -73,15 +73,18 @@ export function normalizePreference(value: string, kind: PreferenceKind): string
   return raw
 }
 
+export function isSupportedMusicProvider(value: string): boolean {
+  const normalized = normalizePreference(value, 'value')
+  return ['Spotify', 'YouTube', 'YouTube Music', 'Apple Music', 'SoundCloud', 'Piped', 'Invidious']
+    .includes(normalized)
+}
+
 export function readMusicPreferenceConfig(): MusicPreferenceConfig {
   let rows: UserPreferenceRow[] = []
-  let destination: 'internal' | 'website' = 'internal'
+  const destination: 'website' = 'website'
   try {
     const saved = JSON.parse(localStorage.getItem('visionary-preferences') || 'null')
     if (Array.isArray(saved?.rows)) rows = saved.rows
-    destination = localStorage.getItem('visionary-player-destination') === 'website'
-      ? 'website'
-      : 'internal'
   } catch {
     // Use safe defaults when browser storage is unavailable.
   }
@@ -89,11 +92,21 @@ export function readMusicPreferenceConfig(): MusicPreferenceConfig {
   const musicRow = rows.find(row =>
     normalizePreference(String(row?.category || ''), 'category') === 'Music',
   )
-  const service = musicRow?.value
-    ? normalizePreference(String(musicRow.value), 'value')
-    : 'YouTube'
+  const savedService = musicRow?.value ? normalizePreference(String(musicRow.value), 'value') : ''
+  let universalMusicPreference = ''
+  try {
+    const universal = JSON.parse(localStorage.getItem('visionary-universal-app-control-v1') || 'null')
+    if (typeof universal?.preferences?.music === 'string') universalMusicPreference = universal.preferences.music.trim()
+  } catch { /* retain the established settings preference */ }
+  // The universal app preference takes precedence over the legacy music row.
+  // Ignore invalid/stale values (for example, a general website such as neal.fun).
+  // A valid Music row remains the fallback if an older universal preference is invalid.
+  const universalService = universalMusicPreference && isSupportedMusicProvider(universalMusicPreference)
+    ? normalizePreference(universalMusicPreference, 'value')
+    : ''
+  const service = universalService || (savedService && isSupportedMusicProvider(savedService) ? savedService : '') || 'Spotify'
 
-  return { service: service || 'YouTube', destination }
+  return { service, destination }
 }
 
 export function resolveMusicServiceFromCommand(
@@ -105,6 +118,9 @@ export function resolveMusicServiceFromCommand(
   if (/\b(?:youtube\s?music|ytmusic)\b/.test(normalized)) return 'YouTube Music'
   if (/\b(?:soptif|soptify|spotfy|spotiffy|spotify)\b/.test(normalized)) return 'Spotify'
   if (/\b(?:yt|ytb|youtub|youtube|you[- ]tube)\b/.test(normalized)) return 'YouTube'
-  return normalizePreference(preferredService, 'value') || 'YouTube'
+  if (/\b(?:soundcloud)\b/.test(normalized)) return 'SoundCloud'
+  if (/\b(?:piped)\b/.test(normalized)) return 'Piped'
+  if (/\b(?:invidious)\b/.test(normalized)) return 'Invidious'
+  return normalizePreference(preferredService, 'value') || 'Spotify'
 }
 

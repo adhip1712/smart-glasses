@@ -170,10 +170,47 @@ export default function Music() {
   const youtubePlayerRef = useRef<any>(null)
   const youtubeContainerRef = useRef<HTMLDivElement | null>(null)
   const failedYouTubeIdsRef = useRef<Set<string>>(new Set())
+  const speechResumeRef = useRef<{ kind: 'youtube' | 'audio'; trackId: string | null } | null>(null)
 
   useEffect(() => {
     queueRef.current = queue
   }, [queue])
+
+  useEffect(() => {
+    const handleAssistantSpeech = (event: Event) => {
+      const speaking = (event as CustomEvent<{ speaking?: boolean }>).detail?.speaking === true
+      if (speaking) {
+        if (speechResumeRef.current) return
+        const player = youtubePlayerRef.current
+        if (current?.provider?.toLowerCase() === 'youtube' && current.videoId && player?.getPlayerState?.() === 1) {
+          speechResumeRef.current = { kind: 'youtube', trackId: current.id }
+          player.pauseVideo?.()
+          setPlaying(false)
+          return
+        }
+        const audio = audioRef.current
+        if (audio && !audio.paused) {
+          speechResumeRef.current = { kind: 'audio', trackId: current?.id || null }
+          audio.pause()
+          setPlaying(false)
+        }
+        return
+      }
+
+      const paused = speechResumeRef.current
+      speechResumeRef.current = null
+      if (!paused || paused.trackId !== activeTrackIdRef.current) return
+      if (paused.kind === 'youtube') {
+        youtubePlayerRef.current?.playVideo?.()
+        setPlaying(true)
+      } else {
+        const audio = audioRef.current
+        if (audio) void audio.play().then(() => setPlaying(true)).catch(() => setPlaying(false))
+      }
+    }
+    window.addEventListener('visionary:assistant-speech', handleAssistantSpeech)
+    return () => window.removeEventListener('visionary:assistant-speech', handleAssistantSpeech)
+  }, [current])
 
   useEffect(() => {
     if (selectedPlaylistName && !playlists.some(item => item.name === selectedPlaylistName)) {
@@ -628,6 +665,7 @@ export default function Music() {
   }
 
   const control = async (action: 'pause' | 'resume' | 'next' | 'previous') => {
+    speechResumeRef.current = null
     if (current?.provider?.toLowerCase() === 'youtube' && current.videoId && (action === 'pause' || action === 'resume')) {
       if (action === 'pause') youtubePlayerRef.current?.pauseVideo?.()
       else youtubePlayerRef.current?.playVideo?.()

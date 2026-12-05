@@ -78,7 +78,9 @@ export function consumeWakeUtterance(
 }
 
 const cleanCommandQuery = (value: string) =>
-  value.trim().replace(/\s+on\s+youtube\s*$/i, '').replace(/[.!?]+\s*$/u, '').trim()
+  value.trim()
+    .replace(/\s+(?:in|on)\s+(?:spotify|youtube\s?music|youtube|apple\s?music|soundcloud|piped|invidious)\s*$/i, '')
+    .replace(/[.!?]+\s*$/u, '').trim()
 
 export function parseMusicCommand(input: string): MusicCommand | null {
   let text = input.trim()
