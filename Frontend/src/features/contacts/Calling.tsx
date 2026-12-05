@@ -74,6 +74,7 @@ export default function Calling({ initialRequest = null, onRequestConsumed }: {
 }) {
   const [contacts, setContacts] = useState<Contact[]>(localContacts)
   const [recipient, setRecipient] = useState('')
+  const [searchQuery, setSearchQuery] = useState('')
   const [channel, setChannel] = useState<'phone' | 'whatsapp'>('phone')
   const [notice, setNotice] = useState('Choose a saved contact or import contacts from your Android phone.')
   const [loadingContacts, setLoadingContacts] = useState(false)
@@ -116,6 +117,7 @@ useEffect(() => {
   }, [initialRequest?.recipient, initialRequest?.channel])
 
   const match = useMemo(() => findContact(contacts, recipient), [contacts, recipient])
+  const visibleContacts = useMemo(() => contacts.filter(contact => contact.name.toLowerCase().includes(searchQuery.toLowerCase()) || contact.phone.includes(searchQuery)), [contacts, searchQuery])
 
   // An AI/voice call request should open the actual Android dialler immediately.
   // ACTION_DIAL only prepares the call screen; the user still presses Call.
@@ -198,75 +200,46 @@ useEffect(() => {
   }
 
   return (
-    <section className="space-y-5 p-3 sm:p-4 md:p-7 w-full max-w-none vn-figma-communications vn-figma-calling">
-      <header>
-        <div className="text-xs tracking-[0.2em] uppercase text-white/60">Communication</div>
-        <h1 className="mt-2 text-2xl sm:text-3xl font-semibold text-white">Calling</h1>
-        <p className="mt-2 text-sm text-white/60">Find contacts and prepare normal phone calls or WhatsApp voice calls.</p>
-      </header>
-
-      <div className="w-full max-w-none rounded-2xl border border-white/15 bg-white/[0.04] p-3 sm:p-5">
-        <div className="grid gap-4">
-          <div className="flex flex-wrap items-center gap-3">
-            <button type="button" onClick={importPhoneContacts} disabled={!isNativeAndroid || loadingContacts}
-              className="rounded-xl bg-white px-4 py-2.5 text-sm font-semibold text-black hover:bg-white/90 disabled:cursor-not-allowed disabled:opacity-40">
-              {loadingContacts ? 'Reading contacts...' : 'Import contacts from Android'}
+    <section className="contacts-layout vn-figma-communications vn-figma-calling vn-contacts-reference">
+      <section className="contact-list panel">
+        <div className="panel-title"><div><small>YOUR PEOPLE</small><h2>Contacts</h2></div><span>{contacts.length}</span></div>
+        <label className="search-box"><span aria-hidden="true">SEARCH</span><input value={searchQuery} onChange={event => setSearchQuery(event.target.value)} placeholder="Search people" aria-label="Search contacts" /></label>
+        <div className="contact-rows">
+          {visibleContacts.map(contact => (
+            <button type="button" className={match?.phone === contact.phone ? 'active' : ''} key={contact.phone} onClick={() => { setRecipient(contact.name); setChannel('phone') }}>
+              <span className="avatar">{contact.name.split(/\s+/).map(part => part[0]).join('').slice(0,2).toUpperCase()}</span>
+              <span><b>{contact.name}</b><small>{contact.phone}</small></span><i className="online" />
             </button>
-            <span className="text-xs text-white/60">
-              {isNativeAndroid ? 'Contacts are read only after you grant permission.' : 'Requires the installed Android app.'}
-            </span>
-          </div>
-          {phoneContactCount > 0 && <p className="text-xs text-white/60">{phoneContactCount} phone contacts imported.</p>}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label className="block text-sm text-white/80" htmlFor="calling-channel">Call type</label>
-              <select id="calling-channel" value={channel} onChange={event => setChannel(event.target.value as 'phone' | 'whatsapp')}
-                className="mt-2 w-full min-w-0 rounded-xl border border-white/15 bg-black px-4 py-3 text-white">
-                <option value="phone">Normal phone call</option>
-                <option value="whatsapp">WhatsApp voice call</option>
-              </select>
-            </div>
-            <div>
-              <label className="block text-sm text-white/80" htmlFor="calling-recipient">Contact</label>
-              <input id="calling-recipient" value={recipient} onChange={event => setRecipient(event.target.value)}
-                placeholder="Type a contact name or phone number" className="mt-2 w-full min-w-0 rounded-xl border border-white/15 bg-black px-4 py-3 text-white outline-none focus:border-white/60" />
-              {match && <p className="mt-2 text-xs text-white/80">Matched: <strong>{match.name}</strong> Â· {match.phone}</p>}
-            </div>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <button type="button" onClick={prepareCall}
-              className="rounded-xl bg-white px-5 py-3 text-sm font-semibold text-black hover:bg-white/90">
-              {channel === 'whatsapp' ? 'Open WhatsApp' : 'Open phone dialler'}
-            </button>
-          </div>
-          {contacts.length > 0 && (
-            <div className="rounded-xl border border-white/10 p-3">
-              <div className="mb-3 flex items-center justify-between gap-2">
-                <h2 className="text-sm font-semibold text-white">Saved contacts</h2>
-                <div className="flex items-center gap-2">
-                  <span className="text-xs text-white/50">{contacts.length} contacts</span>
-                  <button type="button" onClick={deleteAllContacts} disabled={!contacts.length}
-                    className="rounded-lg border border-white/15 px-3 py-1.5 text-xs text-white/70 hover:bg-white hover:text-black disabled:opacity-30">Delete all</button>
-                </div>
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 max-h-72 overflow-y-auto">
-                {contacts.map(contact => (
-                  <button key={contact.phone} type="button"
-                    onClick={() => { setRecipient(contact.name); setChannel('phone') }}
-                    className="min-w-0 w-full rounded-lg border border-white/10 bg-white/[0.04] px-3 py-2 text-left hover:bg-white/10">
-                    <span className="block w-full text-sm font-medium text-white whitespace-normal break-words">{contact.name}</span>
-                    <span className="block text-xs text-white/50">{contact.phone}</span>
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-          <p role="status" className="text-sm text-white/70">{notice}</p>
-          <div className="rounded-xl border border-white/10 bg-white/[0.04] p-3 text-xs leading-relaxed text-white/55">
-            Visionary Nexus never places a call automatically. Android opens the dialler so you can verify the recipient and press Call yourself. Imported contacts stay on this device.
-          </div>
+          ))}
+          {visibleContacts.length === 0 && <p className="empty-contacts">No matching contacts. Import contacts from your Android phone.</p>}
         </div>
-      </div>
+        <div className="contact-import-actions">
+          <button type="button" onClick={importPhoneContacts} disabled={!isNativeAndroid || loadingContacts}>{loadingContacts ? 'Reading contacts...' : 'Import from Android'}</button>
+          <button type="button" onClick={deleteAllContacts} disabled={!contacts.length}>Delete all</button>
+        </div>
+        {phoneContactCount > 0 && <p className="contact-count">{phoneContactCount} phone contacts imported</p>}
+      </section>
+      <section className="contact-detail panel">
+        {match ? <>
+          <div className="large-avatar">{match.name.split(/\s+/).map(part => part[0]).join('').slice(0,2).toUpperCase()}</div>
+          <small>Saved contact</small><h2>{match.name}</h2><p><i className="online" /> {match.phone}</p>
+          <div className="contact-actions">
+            <button type="button" onClick={() => { setChannel('phone'); void openAndroidDialer('+' + internationalDigits(match.phone)) }}><span>Phone</span><span>Call</span></button>
+            <button type="button" onClick={() => { setChannel('whatsapp'); window.location.assign('https://wa.me/' + internationalDigits(match.phone)) }}><span>WA</span><span>WhatsApp</span></button>
+            <button type="button" onClick={() => { setRecipient(match.phone); setChannel('phone') }}><span>+</span><span>Use number</span></button>
+          </div>
+          <div className="contact-info"><div><span>Phone number</span><b>{match.phone}</b></div><div><span>Preferred contact</span><b>{channel === 'whatsapp' ? 'WhatsApp' : 'Phone'}</b></div><div><span>Contact storage</span><b>On this device</b></div></div>
+        </> : <div className="contact-empty-state"><div className="large-avatar">M</div><small>YOUR PEOPLE</small><h2>Select a contact</h2><p>Choose someone from your saved contacts to view their details and prepare a call.</p></div>}
+        <div className="contact-call-controls">
+          <label htmlFor="calling-channel">Call using</label>
+          <select id="calling-channel" value={channel} onChange={event => setChannel(event.target.value as 'phone' | 'whatsapp')}>
+            <option value="phone">Normal phone call</option><option value="whatsapp">WhatsApp voice call</option>
+          </select>
+          <button type="button" onClick={prepareCall} disabled={channel === 'whatsapp' && !match}>{channel === 'whatsapp' ? 'Open WhatsApp' : 'Open phone dialler'}</button>
+        </div>
+        <p role="status" className="contact-notice">{notice}</p>
+        <p className="privacy-note">Calls are never placed automatically. Review the recipient and confirm the call in your phone app. Imported contacts stay on this device.</p>
+      </section>
     </section>
   )
 }
