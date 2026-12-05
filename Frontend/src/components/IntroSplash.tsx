@@ -35,5 +35,3 @@ export default function IntroSplash({ onComplete }: Props) {
     </main>
   )
 }
-
-[executed on device: GEPhantom (9645d532-061d-4cab-81ce-79928d86c905)]
