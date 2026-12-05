@@ -438,7 +438,7 @@ export default function App() {
   }
 
   return (
-    <div className="app-shell">
+    <div className="ems-shell">
       {/* Figma spatial navigation shell */}
 
       <aside className="sidebar">
@@ -452,7 +452,7 @@ export default function App() {
 
         {/* Navigation (vertical tabs) */}
 
-        <nav className="flex-1 px-2 md:px-3 py-4 space-y-1 overflow-y-auto">
+        <nav className="minin-nav">
           {tabs.map(({ id, label, Icon }) => {
             const isActive = activeTab === id
             return (
@@ -460,20 +460,20 @@ export default function App() {
                 key={id}
                 onClick={() => setActiveTab(id)}
                 title={label}
-                className={`w-full flex items-center justify-center md:justify-start gap-3 px-2 md:px-4 py-3 rounded-lg transition-all duration-300 group ${
+                className={`minin-nav-item ${
                   isActive ? 'active' : ''
                 }`}
               >
-                <span className={`transition-colors duration-300 ${isActive ? 'text-cyan-400' : 'text-white/40 group-hover:text-white/70'}`}>
+                <span className="minin-nav-icon">
                   <Icon />
                 </span>
-                <span className={`hidden md:inline font-display text-xs tracking-wider font-medium transition-colors duration-300 ${
-                  isActive ? 'text-cyan-400' : 'text-white/50 group-hover:text-white/80'
+                <span className={`minin-nav-label ${
+                  isActive ? 'active' : ''
                 }`}>
                   {label.toUpperCase()}
                 </span>
                 {isActive && (
-                  <div className="ml-auto hidden md:block w-1 h-1 rounded-full bg-cyan-400"
+                  <div className="minin-nav-indicator"
                     style={{ boxShadow: '0 0 6px rgba(0,229,255,0.8)' }} />
                 )}
               </button>
@@ -481,17 +481,17 @@ export default function App() {
           })}
         </nav>
 
-        <div className="sidebar-footer">
-          <p><span className="sidebar-trust-mark">M</span> Your world. Only yours.</p>
+        <div className="sidebar-bottom">
+          <p className="sidebar-trust">M <span>YOUR WORLD. ONLY YOURS.</span></p>
           <button type="button" onClick={() => setActiveTab('settings')}>
             {avatarUrl ? <img className="avatar" src={avatarUrl} alt="" /> : <span className="avatar">{userInitialsText}</span>}
             <span>
               <b>{displayName}</b>
               <small>Personal workspace / VN-{storedUser?.id ?? 'GUEST'}</small>
             </span>
-            <span className="profile-arrow">?</span>
+            <span className="profile-arrow">↗</span>
           </button>
-          <a href="/download" className="mt-3 flex items-center justify-center gap-2 rounded-lg border border-white/15 px-3 py-2 text-[10px] tracking-[0.14em] text-white/55 transition hover:border-white/35 hover:text-white">
+          <a href="/download" className="download-link">
             <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
               <path d="M12 3v12m0 0 4-4m-4 4-4-4M4 17v3h16v-3" strokeLinecap="round" strokeLinejoin="round" />
             </svg>
@@ -501,18 +501,18 @@ export default function App() {
       </aside>
 
       {/* Main content */}
-      <section className="workspace">
-        <header className="topbar drift-soft">
+      <section className="dashboard-stage">
+        <header className="dash-header">
           <div>
-            <p className="eyebrow">Your spatial workspace</p>
-            <div className="page-title">
+            <p className="dash-kicker">MININ / EMS</p>
+            <div className="dash-page-title">
               <h1>{tabs.find(tab => tab.id === activeTab)?.label || 'Workspace'}</h1>
               <span>VN-{storedUser?.id ?? 'GUEST'}</span>
             </div>
-            <p className="page-description">Personal intelligence - Smart glasses interface</p>
+            <p className="dash-page-description">Personal intelligence · Smart glasses interface</p>
           </div>
-          <div className="system-controls">
-            <span className="online"><i />{status.backend ? 'System connected' : 'Backend unavailable'}</span>
+          <div className="header-tools">
+            <span className="device-pill"><i />{status.backend ? 'SYSTEM CONNECTED' : 'BACKEND OFFLINE'}</span>
             <span className="divider" />
             <span className="clock">{new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: false })}</span>
             <button className="round-button" type="button" aria-label="Notifications" onClick={() => setActiveTab('notifications')}><BellIcon /></button>
@@ -700,7 +700,7 @@ export default function App() {
             setPendingVoiceCommand(spoken)
           }
         }} />
-        <div className="page-content animate-slide-in vn-content">
+        <div className="dashboard-content vn-content">
           {activeTab === 'dashboard' && <SpatialDashboard setActiveTab={setActiveTab} displayName={displayName} backendOnline={status.backend} glassesOnline={status.glassesOnline} />}
           <div style={{ display: activeTab === 'ai' ? 'block' : 'none' }} aria-hidden={activeTab !== 'ai'}>
             <AIAssistant
