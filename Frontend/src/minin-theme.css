@@ -55,3 +55,23 @@ html:not(.vn-light-theme) .sidebar-footer { color: #b9cdbf !important; }
 @media (max-width: 800px) {
   html:not(.vn-light-theme) .sidebar { background: rgba(6, 15, 10, .97) !important; border-color: rgba(var(--minin-accent-rgb), .2) !important; box-shadow: 0 -8px 28px rgba(0,0,0,.6) !important; }
 }
+/* Minin sign-in / sign-up surface */
+html:not(.vn-light-theme) .vn-auth-screen {
+  background: radial-gradient(ellipse at 50% 10%, rgba(43, 177, 105, .17), transparent 48%), radial-gradient(ellipse at 50% 100%, rgba(31, 111, 70, .12), transparent 42%), #030805 !important;
+}
+html:not(.vn-light-theme) .vn-auth-card {
+  background: linear-gradient(155deg, rgba(15, 34, 23, .98), rgba(4, 12, 7, .99)) !important;
+  border: 1px solid rgba(139, 232, 194, .2) !important;
+  color: #edf8f1 !important;
+  box-shadow: 0 28px 90px rgba(0,0,0,.72), 0 0 48px rgba(55, 190, 117, .09), inset 0 1px rgba(255,255,255,.06) !important;
+}
+html:not(.vn-light-theme) .vn-auth-card button:not(:disabled):hover { border-color: rgba(139, 232, 194, .5) !important; }
+html:not(.vn-light-theme) .vn-auth-card form > button {
+  background: linear-gradient(105deg, #a7f3c6, #54d895 55%, #2ca86c) !important;
+  color: #04150b !important;
+  box-shadow: 0 8px 26px rgba(55, 190, 117, .2) !important;
+}
+html:not(.vn-light-theme) .vn-auth-card form > button:hover { filter: brightness(1.07); }
+html:not(.vn-light-theme) .vn-auth-card input { background: rgba(2, 12, 7, .68) !important; border-color: rgba(139, 232, 194, .2) !important; }
+html:not(.vn-light-theme) .vn-auth-card input:focus { border-color: rgba(139, 232, 194, .72) !important; box-shadow: 0 0 0 3px rgba(78, 207, 133, .1) !important; }
+html:not(.vn-light-theme) .vn-auth-card svg { filter: drop-shadow(0 0 14px rgba(85, 217, 149, .22)); }

@@ -39,7 +39,7 @@ export default function AuthScreen({ onAuthenticated }: Props) {
         }
       })
       .catch(() => {
-        if (active && isNative) setProviderError('The app cannot reach its Visionary Nexus backend. Connect it below to load the real provider status.')
+        if (active && isNative) setProviderError('The app cannot reach its Minin backend. Connect it below to load the real provider status.')
       })
     const params = new URLSearchParams(window.location.search)
     if (params.get('oauth_error')) setError('Sign-in was cancelled or could not be completed. Please try again.')
@@ -102,11 +102,11 @@ export default function AuthScreen({ onAuthenticated }: Props) {
                 <filter id="vn-auth-neon-glow" x="-60%" y="-60%" width="220%" height="220%">
                   <feGaussianBlur stdDeviation="5" result="blur" />
                   <feColorMatrix in="blur" type="matrix"
-                    values="0 0 0 0 0  0 0 0 0 0.65  0 0 0 0 1  0 0 0 0.9 0" result="blueGlow" />
+                    values="0 0 0 0 0  0 0 0 0 0.85  0 0 0 0 0.28  0 0 0 0.9 0" result="blueGlow" />
                   <feMerge><feMergeNode in="blueGlow" /><feMergeNode in="SourceGraphic" /></feMerge>
                 </filter>
               </defs>
-              <g filter="url(#vn-auth-neon-glow)" fill="none" stroke="#08bfff"
+              <g filter="url(#vn-auth-neon-glow)" fill="none" stroke="#55d995"
                  strokeWidth="8" strokeLinecap="round" strokeLinejoin="round">
                 {[0, 120, 240].map((angle) => (
                   <g key={angle} transform={`rotate(${angle} 120 110)`}>
@@ -114,7 +114,7 @@ export default function AuthScreen({ onAuthenticated }: Props) {
                   </g>
                 ))}
               </g>
-              <g fill="#08c5ff" filter="url(#vn-auth-neon-glow)">
+              <g fill="#8af0b5" filter="url(#vn-auth-neon-glow)">
                 {[0, 120, 240].map((angle) => (
                   <circle key={angle} cx="120" cy="31" r="11"
                     transform={`rotate(${angle} 120 110)`} />
@@ -122,9 +122,9 @@ export default function AuthScreen({ onAuthenticated }: Props) {
               </g>
             </svg>
           </div>
-          <div className="text-xl font-semibold tracking-[0.22em]">VISIONARY NEXUS</div>
-          <div className="mt-2 text-[10px] tracking-[0.45em] text-cyan-300/70">SMART GLASSES</div>
-          <p className="mt-5 text-sm text-slate-400">{mode === 'login' ? 'Sign in to continue to your workspace.' : 'Create your Visionary Nexus account.'}</p>
+          <div className="text-xl font-semibold tracking-[0.22em]">MININ</div>
+          <div className="mt-2 text-[10px] tracking-[0.45em] text-emerald-300/70">SMART GLASSES</div>
+          <p className="mt-5 text-sm text-slate-400">{mode === 'login' ? 'Sign in to continue to your workspace.' : 'Create your Minin account.'}</p>
         </div>
 
         {isNative && (providerError || !API_URL) && (
@@ -140,7 +140,7 @@ export default function AuthScreen({ onAuthenticated }: Props) {
               autoCapitalize="none"
               autoCorrect="off"
               placeholder="https://your-visionary-api-domain"
-              className="mt-3 w-full rounded-lg border border-white/15 bg-black/30 px-3 py-3 text-xs text-white outline-none focus:border-cyan-400/60"
+              className="mt-3 w-full rounded-lg border border-white/15 bg-black/30 px-3 py-3 text-xs text-white outline-none focus:border-emerald-400/60"
             />
             <button type="button" onClick={connectBackend}
               className="mt-2 w-full rounded-lg bg-white px-3 py-3 text-xs font-bold tracking-wider text-black transition hover:bg-slate-200">
@@ -155,9 +155,9 @@ export default function AuthScreen({ onAuthenticated }: Props) {
 
         <div className="mb-6 grid grid-cols-2 rounded-xl border border-white/10 bg-black/20 p-1">
           <button type="button" onClick={() => { setMode('login'); setError('') }}
-            className={`rounded-lg py-2.5 text-xs tracking-widest transition ${mode === 'login' ? 'bg-cyan-400/15 text-cyan-200' : 'text-slate-500 hover:text-white'}`}>SIGN IN</button>
+            className={`rounded-lg py-2.5 text-xs tracking-widest transition ${mode === 'login' ? 'bg-emerald-400/15 text-emerald-200' : 'text-slate-500 hover:text-white'}`}>SIGN IN</button>
           <button type="button" onClick={() => { setMode('register'); setError('') }}
-            className={`rounded-lg py-2.5 text-xs tracking-widest transition ${mode === 'register' ? 'bg-cyan-400/15 text-cyan-200' : 'text-slate-500 hover:text-white'}`}>SIGN UP</button>
+            className={`rounded-lg py-2.5 text-xs tracking-widest transition ${mode === 'register' ? 'bg-emerald-400/15 text-emerald-200' : 'text-slate-500 hover:text-white'}`}>SIGN UP</button>
         </div>
 
         <div className="mb-5 space-y-2">
@@ -174,7 +174,7 @@ export default function AuthScreen({ onAuthenticated }: Props) {
                   window.location.assign(startUrl.toString())
                 }}
                 title={provider.configured ? provider.name : provider.name + ' setup required'}
-                className="rounded-xl border border-white/10 bg-white/[0.04] px-3 py-3 text-xs font-semibold text-slate-200 transition hover:border-cyan-400/50 hover:bg-cyan-400/10 disabled:cursor-not-allowed disabled:opacity-40">
+                className="rounded-xl border border-white/10 bg-white/[0.04] px-3 py-3 text-xs font-semibold text-slate-200 transition hover:border-emerald-400/50 hover:bg-emerald-400/10 disabled:cursor-not-allowed disabled:opacity-40">
                 {provider.name}{!provider.configured && <span className="mt-1 block text-[9px] font-normal text-slate-500">SETUP REQUIRED</span>}
               </button>
             ))}
@@ -188,27 +188,27 @@ export default function AuthScreen({ onAuthenticated }: Props) {
             <label className="block text-xs text-slate-400">DISPLAY NAME
               <input value={displayName} onChange={e => setDisplayName(e.target.value)} maxLength={80}
                 autoComplete="name" placeholder="Your name"
-                className="mt-2 w-full rounded-xl border border-white/10 bg-black/25 px-4 py-3 text-sm text-white outline-none focus:border-cyan-400/60" />
+                className="mt-2 w-full rounded-xl border border-white/10 bg-black/25 px-4 py-3 text-sm text-white outline-none focus:border-emerald-400/60" />
             </label>
           )}
           <label className="block text-xs text-slate-400">EMAIL
             <input type="email" required value={email} onChange={e => setEmail(e.target.value)}
               autoComplete="email" placeholder="you@example.com"
-              className="mt-2 w-full rounded-xl border border-white/10 bg-black/25 px-4 py-3 text-sm text-white outline-none focus:border-cyan-400/60" />
+              className="mt-2 w-full rounded-xl border border-white/10 bg-black/25 px-4 py-3 text-sm text-white outline-none focus:border-emerald-400/60" />
           </label>
           <label className="block text-xs text-slate-400">PASSWORD
             <input type="password" required minLength={mode === 'register' ? 10 : 1} maxLength={128}
               value={password} onChange={e => setPassword(e.target.value)}
               autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
               placeholder={mode === 'register' ? 'At least 10 characters' : 'Your password'}
-              className="mt-2 w-full rounded-xl border border-white/10 bg-black/25 px-4 py-3 text-sm text-white outline-none focus:border-cyan-400/60" />
+              className="mt-2 w-full rounded-xl border border-white/10 bg-black/25 px-4 py-3 text-sm text-white outline-none focus:border-emerald-400/60" />
           </label>
           {error && <p role="alert" className="rounded-lg border border-red-400/20 bg-red-400/10 px-3 py-2 text-xs text-red-300">{error}</p>}
-          <button disabled={busy} className="w-full rounded-xl bg-cyan-400 py-3.5 text-xs font-bold tracking-[0.2em] text-slate-950 transition hover:bg-cyan-300 disabled:cursor-wait disabled:opacity-50">
+          <button disabled={busy} className="w-full rounded-xl bg-emerald-400 py-3.5 text-xs font-bold tracking-[0.2em] text-slate-950 transition hover:bg-emerald-300 disabled:cursor-wait disabled:opacity-50">
             {busy ? 'PLEASE WAIT...' : mode === 'login' ? 'SIGN IN' : 'CREATE ACCOUNT'}
           </button>
         </form>
-        <p className="mt-5 text-center text-[10px] leading-relaxed text-slate-500">Your account is stored by the Visionary Nexus backend. Passwords are hashed before storage.</p>
+        <p className="mt-5 text-center text-[10px] leading-relaxed text-slate-500">Your account is stored by the Minin backend. Passwords are hashed before storage.</p>
         <p className="mt-4 text-center text-[11px] text-slate-500">
           Need the Windows desktop companion?{' '}
           <a href="/download" className="font-semibold text-white underline decoration-white/30 underline-offset-4 transition hover:text-slate-300">
