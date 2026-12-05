@@ -1496,25 +1496,22 @@ body, .ems-shell, .dashboard-stage, .dashboard-content, .vn-content {
 }
 
 
-/* Settings layout: keep each section full-width, one section per row. */
+/* Settings layout: one full-width section and one control per row. */
 .vn-settings-reference {
   display: grid !important;
   grid-template-columns: minmax(0, 1fr) !important;
   width: 100% !important;
   max-width: 1120px !important;
 }
-.vn-settings-reference > .vn-settings-card,
-.vn-settings-reference > .vn-settings-card:first-child,
-.vn-settings-reference > .vn-settings-card:nth-child(2) {
+.vn-settings-reference > * {
   grid-column: 1 / -1 !important;
   width: 100% !important;
+  min-width: 0 !important;
 }
-.vn-settings-reference > .vn-settings-card .grid.grid-cols-1.sm\\:grid-cols-2,
-.vn-settings-reference > .vn-settings-card .grid.grid-cols-1.sm\\:grid-cols-\\[1fr_1fr_auto\\] {
+.vn-settings-reference .grid {
   grid-template-columns: minmax(0, 1fr) !important;
 }
-.vn-settings-reference > .vn-settings-card .grid.grid-cols-1.sm\\:grid-cols-2 > *,
-.vn-settings-reference > .vn-settings-card .grid.grid-cols-1.sm\\:grid-cols-\\[1fr_1fr_auto\\] > * {
+.vn-settings-reference .grid > * {
   width: 100% !important;
   min-width: 0 !important;
 }
