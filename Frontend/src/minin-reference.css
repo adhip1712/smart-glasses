@@ -1057,3 +1057,230 @@ footer button { justify-self:center;background:transparent;border:0;color:var(--
   .vn-ai-suggestions { display: none !important; }
   .vn-ai-reference > .vn-ai-main { min-height: calc(100vh - 190px) !important; }
 }
+
+
+/* Minin green-only palette pass: remove pale/white surfaces and improve contrast. */
+:root {
+  --ink: #04100b;
+  --ink-2: #071810;
+  --panel: #0a1b12;
+  --panel-2: #0e2418;
+  --line: rgba(122, 202, 160, .18);
+  --line-strong: rgba(122, 202, 160, .32);
+  --mint: #45d69b;
+  --mint-soft: #a7e9c6;
+  --paper: #d8f0e1;
+  --muted: #91b39e;
+}
+body, .ems-shell, .dashboard-stage, .dashboard-content, .vn-content {
+  background: #04100b !important;
+  color: #d8f0e1 !important;
+}
+.ems-shell { background: #04100b !important; color: #d8f0e1 !important; }
+.sidebar { background: #06150d !important; border-right: 1px solid rgba(122,202,160,.16) !important; }
+.side-logo { border-bottom-color: rgba(122,202,160,.18) !important; }
+.side-logo span { display: none !important; }
+.sidebar nav button { color: #8db59b !important; }
+.sidebar nav button:hover { color: #d9f4e3 !important; background: #10291b !important; }
+.sidebar nav button.active { color: #b9f4d1 !important; background: #123321 !important; }
+.sidebar nav button.active span, .sidebar nav button.active svg { color: #b9f4d1 !important; }
+.sidebar-bottom b { color: #d9f4e3 !important; }
+.sidebar-bottom small { color: #85a993 !important; }
+.sidebar-bottom .back-button { color: #91b39e !important; }
+.dash-header {
+  background: #071810 !important;
+  border-bottom: 1px solid rgba(122,202,160,.18) !important;
+  color: #d8f0e1 !important;
+}
+.dash-header small { color: #8db59b !important; }
+.dash-header h1 { color: #d8f0e1 !important; }
+.device-pill { background: #0d2418 !important; border-color: rgba(122,202,160,.25) !important; color: #b8dec5 !important; }
+.header-tools button { background: #10291b !important; border-color: rgba(122,202,160,.25) !important; color: #b9f4d1 !important; }
+.dashboard-content { color: #d8f0e1 !important; }
+.ems-shell .panel,
+.ems-shell .metric-grid article,
+.ems-shell .quick-grid button,
+.ems-shell .activity-panel,
+.ems-shell .quick-panel {
+  background: #0a1b12 !important;
+  border-color: rgba(122,202,160,.18) !important;
+  color: #d8f0e1 !important;
+}
+.ems-shell .welcome-card { background: linear-gradient(120deg,#0d2a1b,#071810) !important; color: #e1f6e9 !important; border: 1px solid rgba(69,214,155,.22) !important; }
+.ems-shell .welcome-card h2 { color: #e1f6e9 !important; }
+.ems-shell .welcome-card p { color: #a0c5ad !important; }
+.ems-shell .metric-grid strong,
+.ems-shell .panel-title h3,
+.ems-shell .timeline b,
+.ems-shell .quick-grid span { color: #d8f0e1 !important; }
+.ems-shell .metric-grid small,
+.ems-shell .panel-title small,
+.ems-shell .timeline p,
+.ems-shell .timeline span,
+.ems-shell .quick-grid small { color: #91b39e !important; }
+.ems-shell .metric-status { background: #123321 !important; color: #a7e9c6 !important; }
+.ems-shell .metric-icon { background: #143b28 !important; color: #8de5b5 !important; }
+.ems-shell .mini-bar { background: #173626 !important; }
+.ems-shell .timeline > div { border-color: rgba(122,202,160,.16) !important; }
+.ems-shell .quick-grid button:hover { background: #123321 !important; border-color: #45d69b !important; }
+.ems-shell .mobile-tabs { background: #06150d !important; border-color: rgba(122,202,160,.18) !important; }
+.ems-shell .mobile-tabs button { color: #8db59b !important; }
+.ems-shell .mobile-tabs button.active { color: #9cebbd !important; }
+
+/* Settings: consistent card, row, field, button and switch sizing. */
+.vn-settings-reference {
+  background: transparent !important;
+  color: #d8f0e1 !important;
+}
+.vn-settings-reference > .glass,
+.vn-settings-reference > .glass:first-child {
+  background: #0a1b12 !important;
+  border: 1px solid rgba(122,202,160,.2) !important;
+  color: #d8f0e1 !important;
+  border-radius: 8px !important;
+  padding: 22px !important;
+}
+.vn-settings-reference > .glass:first-child { background: #0d2418 !important; }
+.vn-settings-reference > .glass > div:first-child,
+.vn-settings-reference > .glass:first-child > div:first-child {
+  color: #9ce7bd !important;
+  border-color: rgba(122,202,160,.2) !important;
+}
+.vn-settings-reference .font-mono,
+.vn-settings-reference label,
+.vn-settings-reference p,
+.vn-settings-reference .text-white\/30,
+.vn-settings-reference .text-white\/40,
+.vn-settings-reference .text-white\/45,
+.vn-settings-reference .text-white\/50,
+.vn-settings-reference .text-white\/60,
+.vn-settings-reference .text-white\/70 {
+  color: #9bbda7 !important;
+}
+.vn-settings-reference .font-mono.text-xs,
+.vn-settings-reference .font-mono.text-white\/80 { color: #d8f0e1 !important; }
+.vn-settings-reference input:not([type=range]),
+.vn-settings-reference select,
+.vn-settings-reference textarea {
+  min-height: 40px !important;
+  width: 100% !important;
+  background: #10291b !important;
+  color: #d8f0e1 !important;
+  border: 1px solid rgba(122,202,160,.25) !important;
+  border-radius: 5px !important;
+}
+.vn-settings-reference input::placeholder { color: #769b84 !important; }
+.vn-settings-reference select option { background: #0a1b12 !important; color: #d8f0e1 !important; }
+.vn-settings-reference button {
+  min-height: 40px !important;
+  border: 1px solid rgba(122,202,160,.28) !important;
+  background: #123321 !important;
+  color: #b9f4d1 !important;
+  border-radius: 5px !important;
+  padding: 0 14px !important;
+  white-space: nowrap !important;
+}
+.vn-settings-reference button:hover { background: #19462e !important; border-color: #45d69b !important; }
+.vn-settings-reference button:disabled { opacity: .45 !important; }
+.vn-settings-reference input[type=range] { accent-color: #45d69b !important; }
+.vn-settings-reference .w-11.h-6 {
+  width: 44px !important;
+  min-width: 44px !important;
+  height: 24px !important;
+  min-height: 24px !important;
+  padding: 0 !important;
+  background: #254a34 !important;
+  border: 1px solid rgba(122,202,160,.3) !important;
+}
+.vn-settings-reference .w-11.h-6 > div {
+  width: 18px !important;
+  height: 18px !important;
+  top: 2px !important;
+  background: #a7e9c6 !important;
+}
+.vn-settings-reference .flex.items-center.justify-between.gap-4 {
+  display: grid !important;
+  grid-template-columns: minmax(0,1fr) minmax(150px,220px) !important;
+  align-items: center !important;
+  gap: 18px !important;
+  min-height: 48px !important;
+}
+.vn-settings-reference .flex-shrink-0 { width: 220px !important; min-width: 0 !important; }
+.vn-settings-reference .flex-shrink-0 > select,
+.vn-settings-reference .flex-shrink-0 > input:not([type=range]) { width: 100% !important; }
+.vn-settings-reference .flex-shrink-0 > button { min-width: 104px !important; }
+.vn-settings-reference .flex.items-center.gap-3 > input[type=range] { min-width: 0 !important; }
+.vn-settings-reference .flex.items-center.gap-3 > span { min-width: 32px !important; text-align: right !important; color: #a7e9c6 !important; }
+.vn-settings-reference .grid.grid-cols-1.sm\:grid-cols-\[1fr_1fr_auto\] { align-items: center !important; }
+.vn-settings-reference .grid.grid-cols-1.sm\:grid-cols-\[1fr_1fr_auto\] > label { min-width: 0 !important; }
+.vn-settings-reference .grid.grid-cols-1.sm\:grid-cols-\[1fr_1fr_auto\] button { min-width: 86px !important; }
+.vn-settings-reference .vn-settings-reference button,
+.vn-settings-reference button.bg-white,
+.vn-settings-reference button[class*="bg-white"] { background: #123321 !important; color: #b9f4d1 !important; }
+.vn-settings-reference .rounded-xl,
+.vn-settings-reference .rounded-2xl { border-radius: 8px !important; }
+
+/* AI, Contacts and Notifications: same dark-green surface and legible mint text. */
+.vn-ai-reference > .vn-ai-main,
+.vn-ai-reference .vn-ai-suggestions,
+.vn-ai-reference > div:first-child,
+.vn-ai-reference .assistant-main {
+  background: #0a1b12 !important;
+  border-color: rgba(122,202,160,.2) !important;
+  color: #d8f0e1 !important;
+}
+.vn-ai-main h1,.vn-ai-main h2,.vn-ai-main h3,
+.vn-ai-main .chat p,.vn-ai-main .ai-markdown,.vn-ai-main .whitespace-pre-wrap { color: #d8f0e1 !important; }
+.vn-ai-main p,.vn-ai-main span,.vn-ai-main small { color: #9bbda7 !important; }
+.vn-ai-main .chat p { background: #123321 !important; }
+.vn-ai-main .chat.user p { background: #1b5136 !important; color: #dff8e8 !important; }
+.vn-ai-main form,
+.vn-ai-main input,
+.vn-ai-main textarea { background: #10291b !important; border-color: rgba(122,202,160,.25) !important; color: #d8f0e1 !important; }
+.vn-ai-main form button:last-child { background: #1a5738 !important; color: #dff8e8 !important; }
+.vn-ai-suggestions { background: #0a1b12 !important; }
+.vn-ai-suggestions > button { color: #c5e7d0 !important; border-color: rgba(122,202,160,.18) !important; }
+.vn-ai-context { background: #10291b !important; border-color: rgba(122,202,160,.18) !important; }
+.vn-contacts-reference > div,
+.vn-contacts-reference .contact-list,
+.vn-contacts-reference .contact-detail,
+.vn-notifications-reference .glass,
+.vn-notifications-reference article {
+  background: #0a1b12 !important;
+  border-color: rgba(122,202,160,.2) !important;
+  color: #d8f0e1 !important;
+}
+.vn-contacts-reference h1,.vn-contacts-reference h2,.vn-contacts-reference h3,
+.vn-contacts-reference label,.vn-contacts-reference .contact-rows b,
+.vn-contacts-reference .contact-info b,
+.vn-notifications-reference h1,.vn-notifications-reference h2 { color: #d8f0e1 !important; }
+.vn-contacts-reference p,.vn-contacts-reference span,
+.vn-contacts-reference .contact-rows small,
+.vn-contacts-reference .contact-info span,
+.vn-notifications-reference .text-white\/30,
+.vn-notifications-reference .text-white\/40,
+.vn-notifications-reference .text-white\/45,
+.vn-notifications-reference .text-white\/50 { color: #9bbda7 !important; }
+.vn-contacts-reference input,.vn-contacts-reference select,
+.vn-contacts-reference .search-box,
+.vn-notifications-reference input {
+  background: #10291b !important;
+  border-color: rgba(122,202,160,.25) !important;
+  color: #d8f0e1 !important;
+}
+.vn-contacts-reference .contact-rows button.active { background: #143b28 !important; }
+.vn-contacts-reference .contact-actions button,
+.vn-contacts-reference .contact-call-controls button,
+.vn-contacts-reference .contact-import-actions button,
+.vn-notifications-reference button {
+  background: #123321 !important;
+  color: #b9f4d1 !important;
+  border-color: rgba(122,202,160,.25) !important;
+}
+.vn-contacts-reference .avatar,.vn-contacts-reference .large-avatar { background: #1a5738 !important; color: #dff8e8 !important; }
+@media (max-width: 800px) {
+  .vn-settings-reference .flex.items-center.justify-between.gap-4 { grid-template-columns: 1fr !important; gap: 8px !important; }
+  .vn-settings-reference .flex-shrink-0 { width: 100% !important; }
+  .vn-settings-reference .flex-shrink-0 > button { width: 100% !important; }
+  .vn-settings-reference > .glass { padding: 17px !important; }
+}
