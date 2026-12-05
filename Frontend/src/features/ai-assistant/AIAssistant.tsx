@@ -2669,7 +2669,8 @@ const AIAssistant: React.FC<{ onNavigate?: (destination: string) => void }> = ({
   // =======================================================
 
   return (
-    <div className="w-full h-full flex flex-col vn-ai-reference">
+    <div className="w-full h-full vn-ai-reference">
+      <div className="vn-ai-main">
 
       {/* HEADER */}
 
@@ -3229,7 +3230,20 @@ const AIAssistant: React.FC<{ onNavigate?: (destination: string) => void }> = ({
         </div>
 
       </div>
-
+      </div>
+      <aside className="vn-ai-suggestions">
+        <small>TRY ASKING</small>
+        {["Explain a topic simply", "Summarize my recent chats", "Help me plan my day", "What can Minin do?"].map(prompt => (
+          <button type="button" key={prompt} onClick={() => void sendMessage(prompt)}>{prompt}<span aria-hidden="true">&gt;</span></button>
+        ))}
+        <div className="vn-ai-context">
+          <span>WORKSPACE</span>
+          <div><i /> Conversation history</div>
+          <div><i /> Voice input</div>
+          <div><i /> Music controls</div>
+          <p>Connected services are used when available. You stay in control of what you share.</p>
+        </div>
+      </aside>
     </div>
   )
 }
