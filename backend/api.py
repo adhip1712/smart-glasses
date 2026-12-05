@@ -1342,6 +1342,10 @@ app.add_middleware(
         "http://localhost:8443",
         "http://127.0.0.1:8443",
         "https://visionary-vexus.vercel.app",
+        "https://visionary-nexus-theta.vercel.app",
+        "https://visionary-vexus-adhip17122012-6679.vercel.app",
+        "https://visionary-vexus-git-main-adhip17122012-6679.vercel.app",
+        "https://visionary-vexus-15r569hde-adhip17122012-6679.vercel.app",
         "https://localhost",
         "capacitor://localhost",
     ] + [
