@@ -6,7 +6,7 @@ import { getCompanionAutomationHealth, inspectCompanionBrowserPage, type Compani
 function Toggle({
   value,
   onChange,
-  color = '#00e5ff',
+  color = '#42d99a',
 }: {
   value: boolean
   onChange: (v: boolean) => void
@@ -15,16 +15,16 @@ function Toggle({
   return (
     <button
       onClick={() => onChange(!value)}
-      className="w-11 h-6 rounded-full relative transition-all duration-300 flex-shrink-0"
+      className="vn-setting-toggle w-11 h-6 rounded-full relative transition-all duration-300 flex-shrink-0"
       style={{
-        background: value ? `${color}40` : 'rgba(255,255,255,0.1)',
+        background: value ? `${color}40` : 'rgba(66,217,154,0.12)',
       }}
     >
       <div
         className="absolute top-0.5 w-5 h-5 rounded-full transition-all duration-300"
         style={{
           left: value ? 'calc(100% - 22px)' : '2px',
-          background: value ? color : '#ffffff40',
+          background: value ? color : '#527b65',
           boxShadow: value ? `0 0 10px ${color}80` : 'none',
         }}
       />
@@ -45,14 +45,14 @@ function Select({
     <select
       value={value}
       onChange={e => onChange(e.target.value)}
-      className="bg-transparent outline-none font-mono text-xs text-cyan-400 border-none"
-      style={{ background: 'rgba(0,229,255,0.05)' }}
+      className="vn-setting-select outline-none font-mono text-xs"
+      style={{ background: '#10291b', color: '#d8f0e1' }}
     >
       {options.map(o => (
         <option
           key={o}
           value={o}
-          style={{ background: '#0d1528' }}
+          style={{ background: '#0a1b12', color: '#d8f0e1' }}
         >
           {o}
         </option>
@@ -104,9 +104,9 @@ function Section({
   children: React.ReactNode
 }) {
   return (
-    <div className="glass rounded-2xl p-5">
+    <div className="glass vn-settings-card rounded-2xl p-5">
       <div
-        className="font-display text-xs tracking-widest text-white/50 uppercase mb-5"
+        className="vn-settings-section-title font-display text-xs tracking-widest uppercase mb-5"
         style={{
           borderBottom: '1px solid rgba(255,255,255,0.06)',
           paddingBottom: '12px',
@@ -115,7 +115,7 @@ function Section({
         {title}
       </div>
 
-      <div className="space-y-4">
+      <div className="vn-settings-section-body space-y-4">
         {children}
       </div>
     </div>
@@ -132,7 +132,7 @@ function SettingRow({
   children: React.ReactNode
 }) {
   return (
-    <div className="flex items-center justify-between gap-4">
+    <div className="vn-setting-row flex items-center justify-between gap-4">
       <div className="flex-1 min-w-0">
         <div className="font-mono text-xs text-white/80">
           {label}
@@ -145,7 +145,7 @@ function SettingRow({
         )}
       </div>
 
-      <div className="flex-shrink-0">
+      <div className="vn-setting-control flex-shrink-0">
         {children}
       </div>
     </div>
@@ -497,7 +497,7 @@ export default function Settings({ onSignOut }: { onSignOut?: () => void }) {
   }
 
   return (
-    <div className="p-4 md:p-8 space-y-6 max-w-4xl mx-auto vn-settings-reference">
+    <div className="p-4 md:p-6 space-y-5 max-w-5xl mx-auto vn-settings-reference">
       <Section title="Personal Preferences">
         <p className="font-mono text-[10px] leading-relaxed text-white/40">
           Set app choices for functions that need them. Music is controlled by your preferred music app, weather is answered by the AI assistant, Google Maps is the default navigation app, and Calling combines Phone + WhatsApp.
@@ -560,7 +560,7 @@ export default function Settings({ onSignOut }: { onSignOut?: () => void }) {
             <div className="mt-1 font-mono text-[10px] text-white/35">{automationHealth?.browser?.browser || 'Chromium browser'}</div>
           </div>
           <div className="rounded-xl border border-white/10 bg-white/[0.02] p-3">
-            <div className="font-mono text-[10px] uppercase tracking-widest text-white/45">PyWinAuto ? Windows UIA</div>
+            <div className="font-mono text-[10px] uppercase tracking-widest text-white/45">PyWinAuto · Windows UIA</div>
             <div className="mt-2 font-mono text-xs text-white/80">
               {automationHealth?.desktop_uia_available ? 'Available' : 'Unavailable'}
             </div>
