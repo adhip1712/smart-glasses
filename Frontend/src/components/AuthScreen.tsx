@@ -3,6 +3,7 @@ import { Capacitor } from '@capacitor/core'
 import { API_URL, OAUTH_API_URL, apiFetch, readJson, setSession, type AuthUser } from '../services/api'
 
 type Props = { onAuthenticated: () => void }
+type Provider = { id: string; name: string; configured: boolean | null }
 
 export default function AuthScreen({ onAuthenticated }: Props) {
   const [mode, setMode] = useState<'login' | 'register'>('login')
@@ -11,35 +12,60 @@ export default function AuthScreen({ onAuthenticated }: Props) {
   const [displayName, setDisplayName] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [showPassword, setShowPassword] = useState(false)
   const [backendUrl, setBackendUrl] = useState(() => {
     try { return window.localStorage.getItem('visionary.backend_url') || '' } catch { return '' }
   })
   const [providerError, setProviderError] = useState('')
   const [backendSaveError, setBackendSaveError] = useState('')
   const isNative = Capacitor.isNativePlatform()
-  const [providers, setProviders] = useState<{id:string;name:string;configured:boolean}[]>([
-    { id: 'google', name: 'Google', configured: false },
-    { id: 'facebook', name: 'Facebook', configured: false },
-    { id: 'apple', name: 'Apple', configured: false },
-    { id: 'microsoft', name: 'Microsoft', configured: false },
-    { id: 'github', name: 'GitHub', configured: false },
+  const [providers, setProviders] = useState<Provider[]>([
+    { id: 'google', name: 'Google', configured: null },
+    { id: 'facebook', name: 'Facebook', configured: null },
+    { id: 'apple', name: 'Apple', configured: null },
+    { id: 'microsoft', name: 'Microsoft', configured: null },
+    { id: 'github', name: 'GitHub', configured: null },
   ])
 
   useEffect(() => {
+    window.scrollTo(0, 0)
+  }, [mode])
+
+  useEffect(() => {
     let active = true
-    fetch(OAUTH_API_URL + '/api/auth/providers', { headers: { Accept: 'application/json' } })
+    const providersUrl = import.meta.env.DEV
+      ? '/oauth-api/api/auth/providers'
+      : OAUTH_API_URL + '/api/auth/providers'
+    fetch(providersUrl, { headers: { Accept: 'application/json' } })
       .then(r => { if (!r.ok) throw new Error('Provider status unavailable'); return r.json() })
       .then(data => {
         if (active && Array.isArray(data.providers)) {
-          const status = new Map(data.providers.map((p: {id:string;name:string;configured:boolean}) => [p.id, p]))
-          setProviders(current => current.map(p => ({ ...p, ...(status.get(p.id) || {}) })))
-          setProviderError('')
+          const status = new Map<string, boolean>()
+          for (const provider of data.providers as { id?: unknown; configured?: unknown }[]) {
+            if (typeof provider.id === 'string' && typeof provider.configured === 'boolean') {
+              status.set(provider.id, provider.configured)
+            }
+          }
+          if (status.size > 0) {
+            setProviders(current => current.map(provider => ({
+              ...provider,
+              configured: status.has(provider.id) ? status.get(provider.id) ?? null : null,
+            })))
+            setProviderError('')
+          } else {
+            setProviderError('The backend returned an invalid provider status.')
+          }
         } else if (active) {
           setProviderError('The backend returned an invalid provider status.')
         }
       })
       .catch(() => {
-        if (active && isNative) setProviderError('The app cannot reach its Minin backend. Connect it below to load the real provider status.')
+        if (active) {
+          setProviders(current => current.map(provider => ({ ...provider, configured: null })))
+          setProviderError(isNative
+            ? 'The app cannot reach its Minin backend. Connect it below to load the real provider status.'
+            : 'Provider status could not be verified. You can still try signing in.')
+        }
       })
     const params = new URLSearchParams(window.location.search)
     if (params.get('oauth_error')) setError('Sign-in was cancelled or could not be completed. Please try again.')
@@ -93,77 +119,41 @@ export default function AuthScreen({ onAuthenticated }: Props) {
   }
 
   return (
-    <div className="vn-auth-screen min-h-screen w-full flex items-center justify-center bg-black px-5 py-10 text-white">
-      <div className="vn-auth-card w-full max-w-md rounded-3xl border border-white bg-white p-7 shadow-none">
-        <div className="mb-8 text-center">
-          <div className="mx-auto mb-4 flex h-20 w-20 items-center justify-center">
-            <svg viewBox="0 0 240 220" className="h-full w-full overflow-visible" role="img" aria-label="Visionary Nexus symbol">
-              <defs>
-                <filter id="vn-auth-neon-glow" x="-60%" y="-60%" width="220%" height="220%">
-                  <feGaussianBlur stdDeviation="5" result="blur" />
-                  <feColorMatrix in="blur" type="matrix"
-                    values="0 0 0 0 0  0 0 0 0 0.85  0 0 0 0 0.28  0 0 0 0.9 0" result="blueGlow" />
-                  <feMerge><feMergeNode in="blueGlow" /><feMergeNode in="SourceGraphic" /></feMerge>
-                </filter>
-              </defs>
-              <g filter="url(#vn-auth-neon-glow)" fill="none" stroke="#55d995"
-                 strokeWidth="8" strokeLinecap="round" strokeLinejoin="round">
-                {[0, 120, 240].map((angle) => (
-                  <g key={angle} transform={`rotate(${angle} 120 110)`}>
-                    <path d="M120 31 C120 52 136 58 151 68 C169 80 174 99 163 116 C153 132 137 137 123 143" />
-                  </g>
-                ))}
-              </g>
-              <g fill="#8af0b5" filter="url(#vn-auth-neon-glow)">
-                {[0, 120, 240].map((angle) => (
-                  <circle key={angle} cx="120" cy="31" r="11"
-                    transform={`rotate(${angle} 120 110)`} />
-                ))}
-              </g>
-            </svg>
-          </div>
-          <div className="text-xl font-semibold tracking-[0.22em]">MININ</div>
-          <div className="mt-2 text-[10px] tracking-[0.45em] text-emerald-300/70">SMART GLASSES</div>
-          <p className="mt-5 text-sm text-slate-400">{mode === 'login' ? 'Sign in to continue to your workspace.' : 'Create your Minin account.'}</p>
-        </div>
+    <main className="minin-signin-screen">
+      <section className="minin-signin-card" aria-label="Sign in to Minin">
+        <header className="minin-signin-header">
+          <img className="minin-signin-logo" src="/minin-wordmark.png" alt="Minin" />
+          <h1>{mode === 'login' ? 'Sign in to your hub' : 'Create your account'}</h1>
+          <p>Control your Minin smart glasses and workspace</p>
+        </header>
 
         {isNative && (providerError || !API_URL) && (
-          <div className="mb-6 rounded-xl border border-white/15 bg-black/20 p-4">
-            <div className="text-xs font-semibold tracking-widest text-white">CONNECT TO BACKEND</div>
-            <p className="mt-2 text-[11px] leading-relaxed text-slate-400">
-              The mobile app needs your Visionary Nexus API address before it can check Google and GitHub sign-in.
-            </p>
+          <div className="minin-backend-setup">
+            <div className="minin-signin-label">CONNECT TO BACKEND</div>
+            <p>The mobile app needs your Minin backend address before it can check Google and GitHub sign-in.</p>
             <input
               type="url"
               value={backendUrl}
               onChange={e => setBackendUrl(e.target.value)}
               autoCapitalize="none"
               autoCorrect="off"
-              placeholder="https://your-visionary-api-domain"
-              className="mt-3 w-full rounded-lg border border-white/15 bg-black/30 px-3 py-3 text-xs text-white outline-none focus:border-emerald-400/60"
+              placeholder="https://your-minin-api-domain"
             />
-            <button type="button" onClick={connectBackend}
-              className="mt-2 w-full rounded-lg bg-white px-3 py-3 text-xs font-bold tracking-wider text-black transition hover:bg-slate-200">
+            <button type="button" onClick={connectBackend} className="minin-signin-secondary">
               TEST & SAVE BACKEND
             </button>
-            {backendSaveError && <p role="alert" className="mt-2 text-[11px] text-red-300">{backendSaveError}</p>}
-            <p className="mt-2 text-[10px] leading-relaxed text-slate-500">
+            {backendSaveError && <p role="alert" className="minin-signin-error">{backendSaveError}</p>}
+            <p className="minin-backend-note">
               For temporary testing on the same Wi-Fi, enter your computer's LAN address with port 8001. For use away from your computer, use the deployed cloud API address.
             </p>
           </div>
         )}
 
-        <div className="mb-6 grid grid-cols-2 rounded-xl border border-white/10 bg-black/20 p-1">
-          <button type="button" onClick={() => { setMode('login'); setError('') }}
-            className={`rounded-lg py-2.5 text-xs tracking-widest transition ${mode === 'login' ? 'bg-emerald-400/15 text-emerald-200' : 'text-slate-500 hover:text-white'}`}>SIGN IN</button>
-          <button type="button" onClick={() => { setMode('register'); setError('') }}
-            className={`rounded-lg py-2.5 text-xs tracking-widest transition ${mode === 'register' ? 'bg-emerald-400/15 text-emerald-200' : 'text-slate-500 hover:text-white'}`}>SIGN UP</button>
-        </div>
-
-        <div className="mb-5 space-y-2">
-          <div className="grid grid-cols-2 gap-2">
+        <section className="minin-provider-section" aria-label="Continue with a provider">
+          <div className="minin-provider-grid">
             {providers.map(provider => (
-              <button key={provider.id} type="button" disabled={!provider.configured}
+              <button key={provider.id} type="button"
+                disabled={provider.configured === false || (provider.configured === null && !providerError)}
                 onClick={() => {
                   const startUrl = new URL(OAUTH_API_URL + '/api/auth/oauth/' + provider.id + '/start')
                   const desktopBridge = (window as Window & { visionaryNexusDesktop?: { isDesktop?: boolean } }).visionaryNexusDesktop
@@ -173,49 +163,86 @@ export default function AuthScreen({ onAuthenticated }: Props) {
                   )
                   window.location.assign(startUrl.toString())
                 }}
-                title={provider.configured ? provider.name : provider.name + ' setup required'}
-                className="rounded-xl border border-white/10 bg-white/[0.04] px-3 py-3 text-xs font-semibold text-slate-200 transition hover:border-emerald-400/50 hover:bg-emerald-400/10 disabled:cursor-not-allowed disabled:opacity-40">
-                {provider.name}{!provider.configured && <span className="mt-1 block text-[9px] font-normal text-slate-500">SETUP REQUIRED</span>}
+                title={provider.configured === false
+                  ? provider.name + ' setup required'
+                  : provider.configured === null
+                    ? 'Provider status unavailable; sign-in may still be available'
+                    : provider.name}
+                className="minin-provider-button">
+                <span className="minin-provider-name">{provider.name}</span>
+                {provider.configured === false && <span className="minin-provider-status">SETUP REQUIRED</span>}
+                {provider.configured === null && (
+                  <span className="minin-provider-status">
+                    {providerError ? 'STATUS UNKNOWN' : 'CHECKING'}
+                  </span>
+                )}
               </button>
             ))}
           </div>
-          <div className="flex items-center gap-3 pt-2 text-[10px] tracking-widest text-slate-500">
-            <span className="h-px flex-1 bg-white/10" /><span>OR USE EMAIL</span><span className="h-px flex-1 bg-white/10" />
+          {providerError && !isNative && (
+            <p className="minin-provider-note" role="status">{providerError}</p>
+          )}
+          <div className="minin-auth-divider">
+            <span />
+            <span>OR CONTINUE WITH EMAIL</span>
+            <span />
           </div>
-        </div>
-        <form onSubmit={submit} className="space-y-4">
+        </section>
+
+        <form onSubmit={submit} className="minin-signin-form">
           {mode === 'register' && (
-            <label className="block text-xs text-slate-400">DISPLAY NAME
+            <label className="minin-signin-field">Name
               <input value={displayName} onChange={e => setDisplayName(e.target.value)} maxLength={80}
-                autoComplete="name" placeholder="Your name"
-                className="mt-2 w-full rounded-xl border border-white/10 bg-black/25 px-4 py-3 text-sm text-white outline-none focus:border-emerald-400/60" />
+                autoComplete="name" placeholder="Your name" />
             </label>
           )}
-          <label className="block text-xs text-slate-400">EMAIL
+          <label className="minin-signin-field">Email address
             <input type="email" required value={email} onChange={e => setEmail(e.target.value)}
-              autoComplete="email" placeholder="you@example.com"
-              className="mt-2 w-full rounded-xl border border-white/10 bg-black/25 px-4 py-3 text-sm text-white outline-none focus:border-emerald-400/60" />
+              autoComplete="email" placeholder="you@minin.com" />
           </label>
-          <label className="block text-xs text-slate-400">PASSWORD
-            <input type="password" required minLength={mode === 'register' ? 10 : 1} maxLength={128}
-              value={password} onChange={e => setPassword(e.target.value)}
-              autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
-              placeholder={mode === 'register' ? 'At least 10 characters' : 'Your password'}
-              className="mt-2 w-full rounded-xl border border-white/10 bg-black/25 px-4 py-3 text-sm text-white outline-none focus:border-emerald-400/60" />
+          <label className="minin-signin-field">Password
+            <span className="minin-password-control">
+              <input type={showPassword ? 'text' : 'password'} required minLength={mode === 'register' ? 10 : 1} maxLength={128}
+                value={password} onChange={e => setPassword(e.target.value)}
+                autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
+                placeholder={mode === 'register' ? 'At least 10 characters' : 'Enter your password'} />
+              <button type="button" className="minin-password-toggle"
+                aria-label={showPassword ? 'Hide password' : 'Show password'}
+                onClick={() => setShowPassword(visible => !visible)}>
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  {showPassword
+                    ? <><path d="M3 3l18 18" /><path d="M10.6 10.6a2 2 0 0 0 2.8 2.8" /><path d="M9.9 5.2A10.8 10.8 0 0 1 12 5c5.4 0 9 5.1 9 7a8.8 8.8 0 0 1-2.2 3.2" /><path d="M6.2 6.2C3.9 7.7 3 10.1 3 12c0 1.9 3.6 7 9 7 1.1 0 2.1-.2 3-.6" /></>
+                    : <><path d="M3 12s3.2-7 9-7 9 7 9 7-3.2 7-9 7-9-7-9-7Z" /><circle cx="12" cy="12" r="2.5" /></>}
+                </svg>
+              </button>
+            </span>
           </label>
-          {error && <p role="alert" className="rounded-lg border border-red-400/20 bg-red-400/10 px-3 py-2 text-xs text-red-300">{error}</p>}
-          <button disabled={busy} className="w-full rounded-xl bg-emerald-400 py-3.5 text-xs font-bold tracking-[0.2em] text-slate-950 transition hover:bg-emerald-300 disabled:cursor-wait disabled:opacity-50">
-            {busy ? 'PLEASE WAIT...' : mode === 'login' ? 'SIGN IN' : 'CREATE ACCOUNT'}
+          {error && <p role="alert" className="minin-signin-error">{error}</p>}
+          <button disabled={busy} className="minin-signin-primary">
+            {busy ? 'PLEASE WAIT...' : mode === 'login' ? 'Sign in to Minin' : 'Create account'}
           </button>
         </form>
-        <p className="mt-5 text-center text-[10px] leading-relaxed text-slate-500">Your account is stored by the Minin backend. Passwords are hashed before storage.</p>
-        <p className="mt-4 text-center text-[11px] text-slate-500">
-          Need the Windows desktop companion?{' '}
-          <a href="/download" className="font-semibold text-white underline decoration-white/30 underline-offset-4 transition hover:text-slate-300">
-            Download it here
-          </a>
-        </p>
-      </div>
-    </div>
+
+        <footer className="minin-signin-footer">
+          <p>
+            {mode === 'login' ? 'New to Minin?' : 'Already have an account?'}{' '}
+            <button type="button" onClick={event => {
+              event.currentTarget.blur()
+              setMode(mode === 'login' ? 'register' : 'login')
+              setError('')
+              setShowPassword(false)
+              window.scrollTo(0, 0)
+            }}>
+              {mode === 'login' ? 'Create account' : 'Sign in'}
+            </button>
+          </p>
+          <p className="minin-account-note">Your account is stored by the Minin backend. Passwords are hashed before storage.</p>
+          <p className="minin-download-note">
+            Need the Windows desktop companion?{' '}
+            <a href="/download">Download it here</a>
+          </p>
+        </footer>
+      </section>
+    </main>
   )
 }

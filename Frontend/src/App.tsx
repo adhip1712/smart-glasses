@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import SpatialDashboard from './components/SpatialDashboard'
+import MininDashboardHome from './components/MininDashboardHome'
 import AIAssistant from './components/AIAssistant'
 import Vision from './components/Vision'
 import Music from './components/Music'
@@ -21,6 +21,7 @@ import { executeAiWindowsAgent, executeUniversalAppCommand, executeWindowsUiComm
 import IntroSplash from './components/IntroSplash'
 import AuthScreen from './components/AuthScreen'
 import DownloadPage from './components/DownloadPage'
+import MininLanding from './components/MininLanding'
 import { getToken, getStoredUser, getSessionApiUrl, setSession } from './services/api'
 
 // Share the one-time ticket exchange across React StrictMode effect replays.
@@ -40,12 +41,6 @@ const AIIcon = () => (
     <circle cx="12" cy="12" r="4" /><circle cx="12" cy="12" r="8" opacity="0.4" />
     <line x1="12" y1="2" x2="12" y2="4" /><line x1="12" y1="20" x2="12" y2="22" />
     <line x1="2" y1="12" x2="4" y2="12" /><line x1="20" y1="12" x2="22" y2="12" />
-  </svg>
-)
-const EyeIcon = () => (
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" className="w-5 h-5">
-    <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
-    <circle cx="12" cy="12" r="3" />
   </svg>
 )
 const ChipIcon = () => (
@@ -89,12 +84,25 @@ const GearIcon = () => (
 const tabs = [
   { id: 'dashboard' as Tab, label: 'Dashboard', Icon: DashIcon },
   { id: 'ai' as Tab, label: 'AI Assistant', Icon: AIIcon },
-  { id: 'vision' as Tab, label: 'Vision', Icon: EyeIcon },
-  { id: 'notifications' as Tab, label: 'Notifications', Icon: BellIcon },
-  { id: 'calling' as Tab, label: 'Calling & WhatsApp', Icon: PhoneIcon },
+  { id: 'calling' as Tab, label: 'Contacts', Icon: PhoneIcon },
   { id: 'device' as Tab, label: 'Device', Icon: ChipIcon },
+  { id: 'notifications' as Tab, label: 'Notification', Icon: BellIcon },
   { id: 'settings' as Tab, label: 'Settings', Icon: GearIcon },
 ]
+
+const tabLabels: Record<Tab, string> = {
+  dashboard: 'Dashboard',
+  ai: 'AI Assistant',
+  vision: 'Vision',
+  music: 'Music',
+  weather: 'Weather',
+  nav: 'Navigation',
+  notifications: 'Notification',
+  whatsapp: 'Contacts',
+  calling: 'Contacts',
+  device: 'Device',
+  settings: 'Settings',
+}
 
 interface SystemStatus {
   backend: boolean
@@ -125,13 +133,15 @@ function quickCalculation(spoken: string): string | null {
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<Tab>('dashboard')
+  const [showAuth, setShowAuth] = useState(() => new URLSearchParams(window.location.search).has('oauth_error'))
+  const [showLanding, setShowLanding] = useState(false)
   const [navigationDestination, setNavigationDestination] = useState('')
   const [pendingVoiceCommand, setPendingVoiceCommand] = useState('')
   const [pendingWhatsAppDraft, setPendingWhatsAppDraft] = useState<{ recipient: string; message: string } | null>(null)
   const consumeWhatsAppDraft = useCallback(() => setPendingWhatsAppDraft(null), [])
   const [pendingCallRequest, setPendingCallRequest] = useState<{ recipient: string; channel: 'phone' | 'whatsapp' } | null>(null)
   const consumeCallRequest = useCallback(() => setPendingCallRequest(null), [])
-  const [status, setStatus] = useState<SystemStatus>({ backend: false, aiProvider: '\\u2014', glassesOnline: 0, wifiLabel: 'UNKNOWN' })
+  const [status, setStatus] = useState<SystemStatus>({ backend: false, aiProvider: 'Checking', glassesOnline: 0, wifiLabel: 'UNKNOWN' })
   const [authReady, setAuthReady] = useState(false)
   const [authenticated, setAuthenticated] = useState(false)
   const storedUser = getStoredUser()
@@ -236,7 +246,7 @@ export default function App() {
   useEffect(() => {
     let mounted = true
     const load = async () => {
-      const next: SystemStatus = { backend: false, aiProvider: '\\u2014', glassesOnline: 0, wifiLabel: 'UNKNOWN' }
+      const next: SystemStatus = { backend: false, aiProvider: 'Checking', glassesOnline: 0, wifiLabel: 'UNKNOWN' }
       try {
         const response = await apiFetch('/api/health')
         const data = await readJson<{ ai?: { provider: string | null; configured: boolean } }>(response)
@@ -430,29 +440,32 @@ export default function App() {
     return <IntroSplash onComplete={() => setShowIntro(false)} userName={authenticated ? displayName : undefined} userId={authenticated ? storedUser?.id : undefined} avatarUrl={authenticated ? avatarUrl : null} />
   }
 
-  if (!authenticated) {
+  if (!authenticated && showAuth) {
     return <AuthScreen onAuthenticated={() => {
       setAuthenticated(true)
       setShowIntro(false)
+      setShowAuth(false)
+      setShowLanding(false)
+    }} />
+  }
+
+  if (!authenticated || showLanding) {
+    return <MininLanding enterDashboard={() => {
+      if (authenticated) setShowLanding(false)
+      else setShowAuth(true)
     }} />
   }
 
   return (
     <div className="ems-shell">
-      {/* Figma spatial navigation shell */}
-
       <aside className="sidebar">
-        <button className="brand identity-brand" type="button" onClick={() => setActiveTab('settings')}>
-          {avatarUrl ? <img className="avatar brand-avatar" src={avatarUrl} alt="" /> : <span className="avatar brand-avatar">{userInitialsText}</span>}
-          <span>
-            <b>{displayName.toUpperCase()}</b>
-            <small>ID / VN-{storedUser?.id ?? 'GUEST'}</small>
-          </span>
-        </button>
-
-        {/* Navigation (vertical tabs) */}
-
-        <nav className="minin-nav">
+        <div className="side-logo">
+          <button className="brand compact" type="button" onClick={() => setShowLanding(true)} aria-label="Minin home">
+            <img src="/minin-wordmark.png" alt="Minin" />
+          </button>
+          <span>EMS</span>
+        </div>
+        <nav aria-label="Application navigation">
           {tabs.map(({ id, label, Icon }) => {
             const isActive = activeTab === id
             return (
@@ -460,36 +473,26 @@ export default function App() {
                 key={id}
                 onClick={() => setActiveTab(id)}
                 title={label}
-                className={`minin-nav-item ${
-                  isActive ? 'active' : ''
-                }`}
+                className={isActive ? 'active' : ''}
               >
-                <span className="minin-nav-icon">
-                  <Icon />
-                </span>
-                <span className={`minin-nav-label ${
-                  isActive ? 'active' : ''
-                }`}>
-                  {label.toUpperCase()}
-                </span>
-                {isActive && (
-                  <div className="minin-nav-indicator"
-                    style={{ boxShadow: '0 0 6px rgba(0,229,255,0.8)' }} />
-                )}
+                <Icon />
+                <span>{label}</span>
               </button>
             )
           })}
         </nav>
 
         <div className="sidebar-bottom">
-          <p className="sidebar-trust">M <span>YOUR WORLD. ONLY YOURS.</span></p>
           <button type="button" onClick={() => setActiveTab('settings')}>
-            {avatarUrl ? <img className="avatar" src={avatarUrl} alt="" /> : <span className="avatar">{userInitialsText}</span>}
+            {avatarUrl ? <img className="avatar mini" src={avatarUrl} alt="" /> : <span className="avatar mini">{userInitialsText}</span>}
             <span>
               <b>{displayName}</b>
-              <small>Personal workspace / VN-{storedUser?.id ?? 'GUEST'}</small>
+              <small>Personal profile · VN-{storedUser?.id ?? 'GUEST'}</small>
             </span>
-            <span className="profile-arrow">↗</span>
+            <span className="profile-arrow">›</span>
+          </button>
+          <button className="back-button" type="button" onClick={() => setShowLanding(true)}>
+            <span aria-hidden="true">←</span><span>Back to Minin</span>
           </button>
           <a href="/download" className="download-link">
             <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
@@ -500,22 +503,16 @@ export default function App() {
         </div>
       </aside>
 
-      {/* Main content */}
       <section className="dashboard-stage">
         <header className="dash-header">
           <div>
-            <p className="dash-kicker">MININ / EMS</p>
-            <div className="dash-page-title">
-              <h1>{tabs.find(tab => tab.id === activeTab)?.label || 'Workspace'}</h1>
-              <span>VN-{storedUser?.id ?? 'GUEST'}</span>
-            </div>
-            <p className="dash-page-description">Personal intelligence · Smart glasses interface</p>
+            <small>MININ / EMS</small>
+            <h1>{tabLabels[activeTab]}</h1>
           </div>
           <div className="header-tools">
-            <span className="device-pill"><i />{status.backend ? 'SYSTEM CONNECTED' : 'BACKEND OFFLINE'}</span>
-            <span className="divider" />
-            <span className="clock">{new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: false })}</span>
-            <button className="round-button" type="button" aria-label="Notifications" onClick={() => setActiveTab('notifications')}><BellIcon /></button>
+            <span className="device-pill"><i />{status.glassesOnline > 0 ? 'MININ ONE' : 'NO DEVICE'}</span>
+            <button type="button" aria-label="Notifications" onClick={() => setActiveTab('notifications')}><BellIcon /></button>
+            {avatarUrl ? <img className="avatar mini" src={avatarUrl} alt="" /> : <span className="avatar mini">{userInitialsText}</span>}
           </div>
         </header>
         <VoiceControl onCommand={async (spoken) => {
@@ -701,7 +698,7 @@ export default function App() {
           }
         }} />
         <div className="dashboard-content vn-content">
-          {activeTab === 'dashboard' && <SpatialDashboard setActiveTab={setActiveTab} displayName={displayName} backendOnline={status.backend} glassesOnline={status.glassesOnline} />}
+          {activeTab === 'dashboard' && <MininDashboardHome setActiveTab={setActiveTab} displayName={displayName} backendOnline={status.backend} glassesOnline={status.glassesOnline} aiProvider={status.aiProvider} />}
           <div style={{ display: activeTab === 'ai' ? 'block' : 'none' }} aria-hidden={activeTab !== 'ai'}>
             <AIAssistant
               onNavigate={(destination) => { window.open('https://www.google.com/maps/dir/?api=1&destination=' + encodeURIComponent(destination), '_blank', 'noopener,noreferrer') }}
@@ -728,10 +725,19 @@ export default function App() {
             setSession(null, null)
             setAuthenticated(false)
             setShowIntro(false)
+            setShowAuth(true)
+            setShowLanding(false)
             setActiveTab('dashboard')
             window.history.replaceState({}, document.title, '/')
           }} />}
         </div>
+        <nav className="mobile-tabs" aria-label="Application navigation">
+          {tabs.map(({ id, label, Icon }) => (
+            <button className={activeTab === id ? 'active' : ''} onClick={() => setActiveTab(id)} key={id}>
+              <Icon /><span>{label === 'AI Assistant' ? 'Assistant' : label}</span>
+            </button>
+          ))}
+        </nav>
       </section>
 
     </div>

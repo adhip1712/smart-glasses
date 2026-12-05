@@ -44,6 +44,12 @@ react(),
       // the app working when it is embedded in a remote preview host instead
       // of calling 127.0.0.1 from the browser.
       proxy: {
+        '/oauth-api': {
+          target: 'https://visionary-nexus-api-dyky.onrender.com',
+          changeOrigin: true,
+          secure: true,
+          rewrite: path => path.replace(/^\/oauth-api/, ''),
+        },
         '/api': {
           target: process.env.VITE_BACKEND_URL || 'http://127.0.0.1:8001',
           changeOrigin: true,
