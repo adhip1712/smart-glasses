@@ -433,6 +433,3 @@ footer button { justify-self:center;background:transparent;border:0;color:var(--
 .minin-signin-error { color:#ffaaa4!important; }
 @media(max-width:600px){.minin-signin-screen{padding:18px 12px;align-items:flex-start}.minin-signin-card{padding:28px 20px;border-radius:14px;margin:auto 0}.minin-stitch-wordmark{font-size:clamp(82px,23vw,132px)}}
 @media(prefers-reduced-motion:reduce){.minin-stitch-intro,.minin-stitch-intro *{animation:none!important}.minin-stitch-streak{display:none}.minin-stitch-voice{opacity:1}.minin-stitch-wordmark span{opacity:1;transform:none}}
-
-
-[executed on device: GEPhantom (9645d532-061d-4cab-81ce-79928d86c905)]
