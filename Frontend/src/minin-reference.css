@@ -958,3 +958,102 @@ footer button { justify-self:center;background:transparent;border:0;color:var(--
   .vn-contacts-reference .contact-detail { min-height: 400px !important; }
   .vn-contacts-reference .contact-call-controls { flex-wrap: wrap !important; }
 }
+
+/* Assistant screen now follows the reference split-panel composition. */
+.vn-ai-reference {
+  display: grid !important;
+  grid-template-columns: minmax(0,1fr) 260px !important;
+  align-items: stretch !important;
+  gap: 16px !important;
+  min-height: calc(100vh - 145px) !important;
+  padding: 0 !important;
+  background: transparent !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  overflow: visible !important;
+}
+.vn-ai-reference > .vn-ai-main {
+  min-width: 0 !important;
+  min-height: calc(100vh - 145px) !important;
+  display: flex !important;
+  flex-direction: column !important;
+  background: #f9faf7 !important;
+  border: 1px solid #dce2dd !important;
+  border-radius: 6px !important;
+  color: #26382f !important;
+  box-shadow: none !important;
+  overflow: hidden !important;
+}
+.vn-ai-main > div:first-child {
+  min-height: 0 !important;
+  background: transparent !important;
+  border: 0 !important;
+  border-bottom: 1px solid #e0e5e1 !important;
+  border-radius: 0 !important;
+  padding: 18px 24px !important;
+  box-shadow: none !important;
+}
+.vn-ai-main h1,.vn-ai-main h2,.vn-ai-main h3 { color: #11231b !important; }
+.vn-ai-main .chat-thread { padding: 24px !important; }
+.vn-ai-main .chat p,.vn-ai-main .ai-markdown,.vn-ai-main .whitespace-pre-wrap { color: #26382f !important; }
+.vn-ai-main .chat.user p { background: #173c2e !important; color: #eefaf5 !important; }
+.vn-ai-main form {
+  background: #edf2ee !important;
+  border: 1px solid #dce2dd !important;
+  border-radius: 6px !important;
+}
+.vn-ai-main form button { color: #287d5d !important; }
+.vn-ai-main form button:last-child { background: #164b37 !important; color: #fff !important; }
+.vn-ai-suggestions {
+  align-self: start !important;
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 8px !important;
+  padding: 22px 18px !important;
+  background: #f9faf7 !important;
+  border: 1px solid #dce2dd !important;
+  border-radius: 6px !important;
+  color: #26382f !important;
+}
+.vn-ai-suggestions > small,
+.vn-ai-context > span {
+  color: #238461 !important;
+  font: 8px var(--mono) !important;
+  letter-spacing: .12em !important;
+}
+.vn-ai-suggestions > button {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 10px !important;
+  min-height: 43px !important;
+  padding: 10px 0 !important;
+  border: 0 !important;
+  border-bottom: 1px solid #e0e5e1 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  color: #35483e !important;
+  text-align: left !important;
+  font-size: 10px !important;
+}
+.vn-ai-suggestions > button span { color: #238461 !important; font-size: 16px !important; }
+.vn-ai-suggestions > button:hover { color: #14734f !important; background: #edf5f0 !important; }
+.vn-ai-context {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 13px !important;
+  margin-top: 24px !important;
+  padding: 16px 12px !important;
+  background: #edf2ee !important;
+  border: 1px solid #e0e5e1 !important;
+  border-radius: 4px !important;
+}
+.vn-ai-context > div { display: flex !important; align-items: center !important; gap: 8px !important; color: #64766c !important; font-size: 9px !important; }
+.vn-ai-context i { width: 5px !important; height: 5px !important; border-radius: 50% !important; background: #28b886 !important; }
+.vn-ai-context p { margin: 3px 0 0 !important; color: #8a9991 !important; font-size: 9px !important; line-height: 1.6 !important; }
+@media(max-width:900px) {
+  .vn-ai-reference { grid-template-columns: minmax(0,1fr) !important; }
+  .vn-ai-suggestions { display: none !important; }
+  .vn-ai-reference > .vn-ai-main { min-height: calc(100vh - 190px) !important; }
+}
