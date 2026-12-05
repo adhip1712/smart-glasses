@@ -1,8 +1,8 @@
 {
   "rewrites": [
     {
-      "source": "/api/(.*)",
-      "destination": "https://visionary-nexus-api-dyky.onrender.com/api/$1"
+      "source": "/api/:path*",
+      "destination": "https://visionary-nexus-api-dyky.onrender.com/api/:path*"
     },
     {
       "source": "/(.*)",
