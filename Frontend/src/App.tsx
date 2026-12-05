@@ -463,7 +463,6 @@ export default function App() {
           <button className="brand compact" type="button" onClick={() => setShowLanding(true)} aria-label="Minin home">
             <img src="/minin-wordmark.png" alt="Minin" />
           </button>
-          <span>EMS</span>
         </div>
         <nav aria-label="Application navigation">
           {tabs.map(({ id, label, Icon }) => {
