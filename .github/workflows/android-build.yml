@@ -1,0 +1,84 @@
+name: Build Minin Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - minin
+    paths:
+      - 'Frontend/**'
+      - '.github/workflows/android-build.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out Minin source
+        uses: actions/checkout@v4
+        with:
+          ref: minin
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: Frontend/package-lock.json
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+
+      - name: Install Android SDK packages
+        run: |
+          sdkmanager "platforms;android-36"
+          sdkmanager "build-tools;36.0.0"
+
+      - name: Install frontend and Capacitor dependencies
+        working-directory: Frontend
+        run: npm ci --no-audit --no-fund
+
+      - name: Build Minin web application
+        working-directory: Frontend
+        env:
+          VITE_API_URL: https://visionary-nexus-api-dyky.onrender.com
+        run: npm run build
+
+      - name: Sync native Android project
+        working-directory: Frontend
+        run: npx cap sync android
+
+      - name: Build installable Android APK
+        working-directory: Frontend/android
+        run: ./gradlew assembleDebug
+
+      - name: Upload APK build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: minin-android-1.0.1
+          path: Frontend/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Publish Minin Android APK
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: android-v1.0.1
+          target_commitish: minin
+          name: Minin Android 1.0.1
+          prerelease: true
+          make_latest: false
+          files: Frontend/android/app/build/outputs/apk/debug/app-debug.apk
+        env:
+          GITHUB_TOKEN: \${{ secrets.GITHUB_TOKEN }}
