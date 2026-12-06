@@ -216,28 +216,49 @@ export default function App() {
         if (mounted) setAuthReady(true)
         return
       }
+
+      // Do not discard a saved login because the session endpoint is temporarily unavailable.
+      const cachedUser = getStoredUser()
+      const sessionApiUrl = getSessionApiUrl()
+      let sessionResponse: Response | null = null
+      let oauthResponse: Response | null = null
+
       try {
-        const sessionApiUrl = getSessionApiUrl()
-        let response = sessionApiUrl
+        sessionResponse = sessionApiUrl
           ? await fetch(sessionApiUrl + '/api/auth/session', { headers: { Authorization: 'Bearer ' + token, Accept: 'application/json' } })
           : await apiFetch('/api/auth/session')
-        // Existing Google sessions may predate the saved auth-provider marker.
-        // If local validation rejects one, validate it against the OAuth backend once.
-        if (!response.ok && !sessionApiUrl) {
-          const oauthResponse = await fetch(OAUTH_API_URL + '/api/auth/session', { headers: { Authorization: 'Bearer ' + token, Accept: 'application/json' } })
-          if (oauthResponse.ok) {
-            response = oauthResponse
-            setSession(token, getStoredUser(), OAUTH_API_URL)
-          }
-        }
-        if (!response.ok) throw new Error('Session expired')
-        if (mounted) setAuthenticated(true)
       } catch {
+        // Try the hosted auth API before deciding whether the session is invalid.
+      }
+
+      if ((!sessionResponse || !sessionResponse.ok) && sessionApiUrl !== OAUTH_API_URL) {
+        try {
+          oauthResponse = await fetch(OAUTH_API_URL + '/api/auth/session', { headers: { Authorization: 'Bearer ' + token, Accept: 'application/json' } })
+          if (oauthResponse.ok) {
+            sessionResponse = oauthResponse
+            setSession(token, cachedUser, OAUTH_API_URL)
+          }
+        } catch {
+          // A network error is not proof that the user's login expired.
+        }
+      }
+
+      const primaryRejected = Boolean(sessionResponse && (sessionResponse.status === 401 || sessionResponse.status === 403))
+      const oauthRejected = Boolean(oauthResponse && (oauthResponse.status === 401 || oauthResponse.status === 403))
+      const sessionDefinitelyExpired = primaryRejected && (sessionApiUrl === OAUTH_API_URL || oauthRejected)
+
+      if (sessionResponse?.ok) {
+        if (mounted) setAuthenticated(true)
+      } else if (sessionDefinitelyExpired) {
         setSession(null, null)
         if (mounted) setAuthenticated(false)
-      } finally {
-        if (mounted) setAuthReady(true)
+      } else if (cachedUser) {
+        // Keep the signed-in workspace available during transient API/network failures.
+        if (mounted) setAuthenticated(true)
+      } else if (mounted) {
+        setAuthenticated(false)
       }
+      if (mounted) setAuthReady(true)
     }
     void restoreSession()
     return () => { mounted = false }
@@ -433,7 +454,7 @@ export default function App() {
   }
 
   if (!authReady) {
-    return <div className="min-h-screen bg-[#030b20]" aria-label="Restoring session" />
+    return <div className="min-h-screen bg-[#050c08]" aria-label="Restoring session" />
   }
 
   if (showIntro) {
@@ -451,8 +472,14 @@ export default function App() {
 
   if (!authenticated || showLanding) {
     return <MininLanding enterDashboard={() => {
-      if (authenticated) setShowLanding(false)
-      else setShowAuth(true)
+      const hasSavedSession = Boolean(getToken() && getStoredUser())
+      if (authenticated || hasSavedSession) {
+        setAuthenticated(true)
+        setShowAuth(false)
+        setShowLanding(false)
+      } else {
+        setShowAuth(true)
+      }
     }} />
   }
 

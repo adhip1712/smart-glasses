@@ -28,7 +28,6 @@ const SPEECH_LANGUAGES = [
   { code: 'ko-KR', label: 'Korean' },
   { code: 'zh-CN', label: 'Chinese (Simplified)' },
 ]
-
 function normalizeWakeText(value: string) {
   return value.toLowerCase().replace(/[.,!?;:]/g, ' ').split(' ').filter(Boolean).join(' ')
 }
@@ -95,7 +94,7 @@ export default function VoiceControl({ onCommand }: VoiceControlProps) {
   const [wakeWord, setWakeWord] = useState('Vision')
   const [wakeSensitivity, setWakeSensitivity] = useState('high')
   const [status, setStatus] = useState('')
-  const [language, setLanguage] = useState('en-IN')
+  const [language] = useState('en-IN')
   const [liveTranscript, setLiveTranscript] = useState('')
   const recognitionRef = useRef<any>(null)
   const wakeRecognitionRef = useRef<any>(null)
@@ -433,28 +432,17 @@ export default function VoiceControl({ onCommand }: VoiceControlProps) {
   return (
     <div className="fixed bottom-5 right-5 z-50 flex max-w-[min(92vw,28rem)] flex-col items-end gap-2">
       {liveTranscript && (
-        <div role="status" aria-live="polite" className="w-full max-h-32 overflow-y-auto rounded-xl border border-cyan-400/20 bg-slate-950/95 px-3 py-2 text-sm text-white/90 shadow-xl">
-          <span className="mb-1 block text-[10px] uppercase tracking-wider text-cyan-300/70">Live transcript</span>
+        <div role="status" aria-live="polite" className="w-full max-h-32 overflow-y-auto rounded-xl border border-emerald-400/20 bg-[#071810]/95 px-3 py-2 text-sm text-white/90 shadow-xl">
+          <span className="mb-1 block text-[10px] uppercase tracking-wider text-emerald-300/70">Live transcript</span>
           {liveTranscript}
         </div>
       )}
-      {status && <div role="status" className="rounded-xl border border-cyan-400/20 bg-slate-950/95 px-3 py-2 text-xs text-white/80 shadow-xl">{status}</div>}
-      <div className="flex items-center gap-2 rounded-full border border-cyan-400/20 bg-slate-950/95 p-1.5 shadow-xl">
-        <label className="sr-only" htmlFor="visionary-speech-language">Dictation language</label>
-        <select
-          id="visionary-speech-language"
-          value={language}
-          disabled={listening}
-          onChange={event => setLanguage(event.target.value)}
-          className="max-w-40 bg-transparent px-2 py-2 text-xs text-white outline-none disabled:opacity-50"
-          title="Speech and proofreading language"
-        >
-          {SPEECH_LANGUAGES.map(item => <option key={item.code} value={item.code} className="bg-slate-900 text-white">{item.label}</option>)}
-        </select>
-        <button type="button" onClick={toggleWakeListening} aria-pressed={wakeListening} aria-label={wakeListening ? 'Stop wake word listening' : 'Start wake word listening'} title={`Wake word: ${wakeWord}`} className={wakeListening ? 'flex items-center gap-2 rounded-full border border-purple-400/50 bg-purple-500/20 px-3 py-3 text-xs font-medium text-purple-100' : 'flex items-center gap-2 rounded-full border border-purple-400/30 bg-slate-950 px-3 py-3 text-xs font-medium text-purple-100 hover:bg-purple-400/10'}>
+      {status && <div role="status" className="rounded-xl border border-emerald-400/20 bg-[#071810]/95 px-3 py-2 text-xs text-white/80 shadow-xl">{status}</div>}
+      <div className="flex items-center gap-2 rounded-full border border-emerald-400/20 bg-[#071810]/95 p-1.5 shadow-xl">
+        <button type="button" onClick={toggleWakeListening} aria-pressed={wakeListening} aria-label={wakeListening ? 'Stop wake word listening' : 'Start wake word listening'} title={`Wake word: ${wakeWord}`} className={wakeListening ? 'flex items-center gap-2 rounded-full border border-emerald-400/50 bg-emerald-500/20 px-3 py-3 text-xs font-medium text-emerald-100' : 'flex items-center gap-2 rounded-full border border-emerald-400/30 bg-[#071810] px-3 py-3 text-xs font-medium text-emerald-100 hover:bg-emerald-400/10'}>
           {wakeListening ? 'Wake On' : 'Wake'}
         </button>
-        <button type="button" onClick={toggle} aria-label={listening ? 'Stop voice input' : 'Start voice command or dictation'} title="Voice command / dictation" className={listening ? 'flex items-center gap-2 rounded-full border border-red-400/50 bg-red-500/20 px-4 py-3 text-sm font-medium text-red-100' : 'flex items-center gap-2 rounded-full border border-cyan-400/40 bg-slate-950 px-4 py-3 text-sm font-medium text-cyan-100 hover:bg-cyan-400/10'}>
+        <button type="button" onClick={toggle} aria-label={listening ? 'Stop voice input' : 'Start voice command or dictation'} title="Voice command / dictation" className={listening ? 'flex items-center gap-2 rounded-full border border-red-400/50 bg-red-500/20 px-4 py-3 text-sm font-medium text-red-100' : 'flex items-center gap-2 rounded-full border border-emerald-400/40 bg-[#071810] px-4 py-3 text-sm font-medium text-emerald-100 hover:bg-emerald-400/10'}>
           <span aria-hidden="true">{listening ? 'â– ' : 'ðŸŽ™'}</span>
           {listening ? 'Stop' : 'Voice'}
         </button>
