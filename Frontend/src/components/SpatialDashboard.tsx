@@ -228,7 +228,7 @@ export default function SpatialDashboard({ setActiveTab, displayName, backendOnl
             <span className="arrow">↗</span>
           </div>
           {[
-            ["362e6.svg", "AI assistant", backendOnline ? "Backend online" : "Backend unavailable"],
+            ["362e6.svg", "AI assistant", backendOnline ? "Services connected" : "Services unavailable"],
             ["e2679.svg", "Vision system", glassesOnline > 0 ? "Glasses linked" : "Ready to connect"],
           ].map(([icon, title, sub]) => (
             <div className="activity-row" key={title}>
