@@ -24,6 +24,7 @@
     "files": [
       "main.cjs",
       "preload.cjs",
+      "splash.html",
       "package.json",
       "assets/minin.ico"
     ],
