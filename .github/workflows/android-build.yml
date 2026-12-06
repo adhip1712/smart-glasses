@@ -60,7 +60,9 @@ jobs:
 
       - name: Build installable Android APK
         working-directory: Frontend/android
-        run: ./gradlew assembleDebug
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug
 
       - name: Upload APK build artifact
         uses: actions/upload-artifact@v4
