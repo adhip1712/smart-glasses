@@ -1,8 +1,7 @@
-"""Playwright control for an explicitly enabled local Chromium/Edge CDP session.
+"""Playwright control for Minin's verified local Chromium/Edge automation session.
 
-The companion never launches a browser or navigates on its own. The user starts
-a browser with a dedicated automation profile and the companion attaches to it.
-Sensitive fields are excluded from inspection and cannot be filled.
+The launcher owns a dedicated profile and only reconnects to its verified
+process. Sensitive fields are excluded from inspection and cannot be filled.
 """
 from __future__ import annotations
 
@@ -82,8 +81,8 @@ def _connected_page(expected_title: str | None = None):
         except Exception as exc:
             raise BrowserAutomationError(
                 "No browser automation session is available at "
-                f"{CDP_URL}. Start Edge or Chrome with the companion's "
-                f"start-browser.ps1 script, then retry ({type(exc).__name__})."
+                f"{CDP_URL}. Minin will start its managed browser session when needed "
+                f"({type(exc).__name__})."
             ) from exc
         contexts = browser.contexts
         if not contexts:
@@ -170,11 +169,18 @@ def _unique_visible(locator):
     return visible[0]
 
 
-def browser_health() -> dict:
+def browser_health(connect: bool = True) -> dict:
     try:
         _playwright_factory()
     except BrowserAutomationError as exc:
         return {"success": False, "installed": False, "connected": False, "error": str(exc)}
+    if not connect:
+        return {
+            "success": True,
+            "installed": True,
+            "connected": False,
+            "message": "Playwright is ready and connects to Minin's managed browser when needed.",
+        }
     try:
         with _connected_page() as (page, browser):
             return {
@@ -223,6 +229,27 @@ def inspect_browser_page(expected_page_title: str | None = None) -> dict:
             "title": page.title(),
             "controls": controls,
             "count": len(controls),
+        }
+
+
+def press_browser_key(key: str, expected_page_title: str | None = None) -> dict:
+    allowed = {
+        "TAB": "Tab", "ESC": "Escape", "UP": "ArrowUp", "DOWN": "ArrowDown",
+        "LEFT": "ArrowLeft", "RIGHT": "ArrowRight", "HOME": "Home", "END": "End",
+        "BACKSPACE": "Backspace", "SPACE": "Space", "PAGEUP": "PageUp", "PAGEDOWN": "PageDown",
+    }
+    value = str(key or "").upper()
+    if value not in allowed:
+        raise ValueError("That browser key is not allowed.")
+    with _connected_page(expected_page_title) as (page, _browser):
+        page.keyboard.press(allowed[value])
+        return {
+            "success": True,
+            "action_performed": True,
+            "verified": False,
+            "action": "press_key",
+            "key": value,
+            "message": "The key was sent to the selected page; inspect the page to verify its effect.",
         }
 
 

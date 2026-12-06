@@ -1,0 +1,6 @@
+﻿__pycache__/
+*.py[cod]
+build/
+dist-embedded/
+dist-embedded-next/
+*.log

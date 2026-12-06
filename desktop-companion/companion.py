@@ -7,26 +7,69 @@ from urllib.parse import urlparse
 from task_engine import plan_task, execute_save_text
 from agent_artifacts import create_document, create_presentation
 from spotify_automation import play_spotify_query, search_spotify_query, control_spotify
-from browser_launcher import ensure_browser_session, browser_session_status, open_in_user_chrome
+from browser_launcher import (
+    ensure_browser_session,
+    browser_installation_status,
+    browser_session_status,
+    open_in_user_chrome,
+)
 from updater import CURRENT_VERSION, check_for_update, install_latest_update
 try:
     from ui_automation import list_windows, inspect_window, inspect_active_website, activate_browser_tab, perform_action as perform_desktop_action, capture_window, click_window_point, drag_window_points, save_sticky_note, pause_foreground_audio, resume_foreground_audio, Desktop as UIA_DESKTOP
 except ImportError:
     def _ui_missing(*args, **kwargs):
-        raise RuntimeError("UI automation module is unavailable. Reinstall the Windows companion.")
+        raise RuntimeError("UI automation module is unavailable. Restart or reinstall the Minin desktop app.")
     list_windows = inspect_window = inspect_active_website = activate_browser_tab = perform_desktop_action = capture_window = click_window_point = drag_window_points = save_sticky_note = pause_foreground_audio = resume_foreground_audio = _ui_missing
     UIA_DESKTOP = None
 
 try:
-    from browser_engine import browser_health, inspect_browser_page, navigate_browser, click_browser_element, fill_browser_element, research_web
+    from browser_engine import (
+        browser_health,
+        inspect_browser_page,
+        navigate_browser,
+        click_browser_element,
+        fill_browser_element,
+        press_browser_key,
+        research_web,
+    )
 except ImportError:
     def _browser_missing(*args, **kwargs):
-        raise RuntimeError("Playwright browser automation is unavailable. Install the companion requirements.")
-    browser_health = inspect_browser_page = navigate_browser = click_browser_element = fill_browser_element = research_web = _browser_missing
+        raise RuntimeError("Playwright browser automation is unavailable in this Minin desktop installation.")
+    browser_health = inspect_browser_page = navigate_browser = click_browser_element = fill_browser_element = press_browser_key = research_web = _browser_missing
 
 
 def perform_action(data):
-    """Perform the requested action on the exact inspected Windows UIA window."""
+    """Prefer Playwright for Minin-managed browser windows, with exact-window UIA fallback."""
+    action = str(data.get("action") or "").casefold()
+    control_type = str(data.get("control_type") or "")
+    control_name = str(data.get("control_name") or "").strip()
+    window_id = str(data.get("window_id") or "")
+    if window_id and action in {"click", "type_text", "press_key"}:
+        managed = browser_session_status()
+        if managed.get("connected") and managed.get("pid"):
+            window = next((item for item in list_windows() if item.get("window_id") == window_id), None)
+            if window and window.get("process_id") == managed["pid"]:
+                title = str(window.get("title") or "")
+                if action == "click" and control_name:
+                    roles = {
+                        "Button": "button", "Hyperlink": "link", "Link": "link",
+                        "TabItem": "tab", "MenuItem": "menuitem", "CheckBox": "checkbox",
+                        "RadioButton": "radio", "ComboBox": "combobox",
+                    }
+                    role = roles.get(control_type)
+                    if role:
+                        return click_browser_element(
+                            control_name, by="role", role=role,
+                            important=True, confirmed=data.get("confirmed") is True,
+                            expected_page_title=title,
+                        )
+                elif action == "type_text" and control_name and control_type == "Edit":
+                    return fill_browser_element(
+                        control_name, data.get("text"), by="label",
+                        expected_page_title=title,
+                    )
+                elif action == "press_key":
+                    return press_browser_key(data.get("key"), expected_page_title=title)
     return perform_desktop_action(data)
 
 
@@ -65,6 +108,8 @@ def _startup_command():
 
 
 def set_startup_enabled(enabled):
+    if os.environ.get("VN_EMBEDDED") == "1":
+        enabled = False
     if not isinstance(enabled, bool):
         raise ValueError("enabled must be a boolean.")
     APPDATA.mkdir(parents=True, exist_ok=True)
@@ -96,6 +141,8 @@ def set_startup_enabled(enabled):
 
 
 def get_startup_settings():
+    if os.environ.get("VN_EMBEDDED") == "1":
+        return {"success": True, "enabled": False, "mode": "managed by Minin desktop app"}
     enabled = _startup_enabled()
     return {"success": True, "enabled": enabled, "mode": "automatic" if enabled else "manual"}
 
@@ -117,7 +164,7 @@ def log_companion_exception():
             stream.write(traceback.format_exc())
     except Exception:
         pass
-ORIGINS = {"https://visionary-vexus.vercel.app", "https://visionary-nexus-theta.vercel.app", "http://localhost:8443", "http://127.0.0.1:8443"}
+ORIGINS = {"https://visionary-vexus.vercel.app", "https://visionary-nexus-theta.vercel.app", "https://minin-smart.vercel.app", "http://localhost:8443", "http://127.0.0.1:8443", "http://localhost:5173", "http://127.0.0.1:5173"}
 ORIGINS.update(x.strip() for x in os.environ.get("VN_ALLOWED_ORIGINS", "").split(",") if x.strip())
 TIMERS = {}
 def norm(s): return re.sub(r"[^a-z0-9]+", " ", s.casefold()).strip()
@@ -219,7 +266,7 @@ def parse_time(text):
 def set_alarm(request):
     when, alarm_id = parse_time(request), uuid.uuid4().hex[:10]
     script = ALARM_DIR / (alarm_id + ".ps1")
-    script.write_text("Add-Type -AssemblyName System.Windows.Forms\nwhile ($true) { [System.Media.SystemSounds]::Alarm.Play(); $null = [System.Windows.Forms.MessageBox]::Show('Your Visionary Nexus alarm is ringing.', 'Visionary Nexus alarm'); break }\n", encoding="utf-8")
+    script.write_text("Add-Type -AssemblyName System.Windows.Forms\nwhile ($true) { [System.Media.SystemSounds]::Alarm.Play(); $null = [System.Windows.Forms.MessageBox]::Show('Your Minin alarm is ringing.', 'Minin alarm'); break }\n", encoding="utf-8")
     def ring():
         subprocess.Popen(["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(script)], creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     fallback = False
@@ -231,8 +278,8 @@ def set_alarm(request):
     if not fallback:
         timer = threading.Timer(max(0.1, (when - dt.datetime.now()).total_seconds()), ring)
         timer.daemon = True; timer.start(); TIMERS[alarm_id] = timer
-    precision = "Windows Task Scheduler (minute precision)" if fallback else "seconds while the companion remains running"
-    return {"success": True, "alarm_id": alarm_id, "scheduled_for": when.isoformat(timespec="seconds"), "task_scheduler_fallback": fallback, "precision": precision, "note": "The laptop must be awake and the user signed in for the interactive alert. Keep the companion running for second-level precision."}
+    precision = "Windows Task Scheduler (minute precision)" if fallback else "seconds while Minin remains running"
+    return {"success": True, "alarm_id": alarm_id, "scheduled_for": when.isoformat(timespec="seconds"), "task_scheduler_fallback": fallback, "precision": precision, "note": "The laptop must be awake and the user signed in for the interactive alert. Keep Minin running for second-level precision."}
 class Handler(BaseHTTPRequestHandler):
     def reply(self, status, data):
         origin = self.headers.get("Origin", "")
@@ -249,36 +296,66 @@ class Handler(BaseHTTPRequestHandler):
         if self.headers.get("Origin") not in ORIGINS: return self.reply(403, {"success": False, "error": "Origin not allowed"})
         path = urlparse(self.path).path
         if path == "/startup": return self.reply(200, get_startup_settings())
-        if path == "/updates/check": return self.reply(200, check_for_update())
-        if path == "/health": return self.reply(200, {"success": True, "name": "Visionary Nexus Companion", "version": CURRENT_VERSION})
+        if path == "/updates/check":
+            if os.environ.get("VN_EMBEDDED") == "1":
+                return self.reply(200, {"success": True, "update_available": False, "managed_by_desktop_app": True, "message": "Automation updates are delivered with Minin desktop updates."})
+            return self.reply(200, check_for_update())
+        if path == "/health": return self.reply(200, {"success": True, "name": "Minin Desktop Automation" if os.environ.get("VN_EMBEDDED") == "1" else "Minin Desktop Automation", "version": CURRENT_VERSION, "embedded": os.environ.get("VN_EMBEDDED") == "1", "pid": os.getpid()})
         if path == "/automation/health":
-            launch = browser_session_status()
-            browser = browser_health()
-            return self.reply(200, {"success": True, "name": "Visionary Nexus Automation", "version": CURRENT_VERSION, "desktop_uia_available": UIA_DESKTOP is not None, "browser_setup": launch, "browser": browser})
+            inventory = browser_installation_status()
+            managed = browser_session_status()
+            browser = browser_health(connect=bool(managed.get("connected")))
+            browser["browser"] = managed.get("browser") or inventory.get("browser") or "Chromium"
+            setup = {
+                **inventory,
+                "success": bool(inventory.get("installed")),
+                "connected": bool(managed.get("connected")),
+                "profile": managed.get("profile") if managed.get("connected") else inventory.get("preferred_profile", ""),
+                "mode": "managed_playwright" if managed.get("connected") else "on_demand",
+            }
+            if not setup["connected"]:
+                setup["message"] = "Playwright starts its isolated Minin profile when needed. Your everyday Chrome profile remains untouched."
+            return self.reply(200, {
+                "success": True,
+                "name": "Minin Desktop Automation",
+                "version": CURRENT_VERSION,
+                "embedded": os.environ.get("VN_EMBEDDED") == "1",
+                "pid": os.getpid(),
+                "desktop_uia_available": UIA_DESKTOP is not None,
+                "browser_setup": setup,
+                "browser": browser,
+            })
         if path == "/browser/health":
-            launch = browser_session_status()
-            result = browser_health()
-            result["setup"] = launch
+            inventory = browser_installation_status()
+            managed = browser_session_status()
+            result = browser_health(connect=bool(managed.get("connected")))
+            result["browser"] = managed.get("browser") or inventory.get("browser") or "Chromium"
+            connected = bool(managed.get("connected"))
+            result["setup"] = {
+                **inventory,
+                "success": bool(inventory.get("installed")),
+                "connected": connected,
+                "profile": managed.get("profile") if connected else inventory.get("preferred_profile", ""),
+                "mode": "managed_playwright" if connected else "on_demand",
+            }
             return self.reply(200 if result.get("installed") else 503, result)
         if path == "/browser/inspect":
             try:
-                ensure_browser_session()
+                setup = ensure_browser_session(allow_launch=False)
+                if not setup.get("success"): return self.reply(503, setup)
                 result = inspect_browser_page()
                 return self.reply(200, result)
             except RuntimeError as e:
                 return self.reply(503, {"success": False, "error": str(e)})
         if path == "/research/health":
             try:
-                setup = ensure_browser_session()
+                setup = ensure_browser_session(allow_launch=True)
                 return self.reply(200 if setup.get("success") else 503, {"success": bool(setup.get("success")), "browser": setup.get("browser", ""), "profile": setup.get("profile", "")})
             except RuntimeError as e:
                 return self.reply(503, {"success": False, "error": str(e)})
         if path == "/apps": return self.reply(200, {"success": True, "apps": [{"name": a["name"], "kind": a["kind"]} for a in discover_apps()]})
         if path == "/windows":
             try:
-                # Refreshing the window list also recovers the automation browser
-                # if the user closed it since the previous action.
-                ensure_browser_session()
                 return self.reply(200, {"success": True, "windows": list_windows()})
             except RuntimeError as e: return self.reply(503, {"success": False, "error": str(e)})
         if path == "/website/inspect":
@@ -299,16 +376,18 @@ class Handler(BaseHTTPRequestHandler):
                 result = set_startup_enabled(data.get("enabled"))
                 return self.reply(200, result)
             if path == "/updates/install":
+                if os.environ.get("VN_EMBEDDED") == "1":
+                    return self.reply(410, {"success": False, "error": "Automation updates are included in Minin desktop updates."})
                 result = install_latest_update()
                 return self.reply(200 if result.get("success") else 409, result)
             if path == "/open-url":
                 result = open_website(data.get("url")); return self.reply(200, result)
             if path == "/browser/navigate":
-                setup = ensure_browser_session()
+                setup = ensure_browser_session(allow_launch=True)
                 if not setup.get("success"): return self.reply(503, setup)
                 result = navigate_browser(data.get("url")); return self.reply(200 if result.get("success") else 409, result)
             if path == "/research/search":
-                setup = ensure_browser_session()
+                setup = ensure_browser_session(allow_launch=True)
                 if not setup.get("success"): return self.reply(503, setup)
                 result = research_web(data.get("query"), data.get("max_sources", 5))
                 return self.reply(200 if result.get("success") else 404, result)
@@ -319,6 +398,7 @@ class Handler(BaseHTTPRequestHandler):
                     data.get("target"), data.get("by", "text"), data.get("role"),
                     data.get("expected_url"), data.get("expected_text"), data.get("expected_selector"),
                     data.get("important", True), data.get("confirmed", False),
+                    data.get("expected_page_title"),
                 )
                 status = 409 if result.get("requires_confirmation") else 200 if result.get("success") else 400
                 return self.reply(status, result)
@@ -381,9 +461,26 @@ class Handler(BaseHTTPRequestHandler):
             log_companion_exception()
             self.reply(500, {"success": False, "error": type(e).__name__})
     def log_message(self, *args): pass
+def log_runtime_startup(message):
+    try:
+        APPDATA.mkdir(parents=True, exist_ok=True)
+        with (APPDATA / "desktop-automation-startup.log").open("a", encoding="utf-8") as stream:
+            stream.write("\n[" + datetime.now().astimezone().isoformat() + "] " + str(message) + "\n")
+    except Exception:
+        pass
+
+
 if __name__ == "__main__":
-    apply_startup_preference()
-    print(f"Visionary Nexus Companion listening at http://{HOST}:{PORT}")
-    browser_setup = ensure_browser_session()
-    print("Browser automation:", browser_setup.get("browser", "unavailable"), "-", "connected" if browser_setup.get("connected") else browser_setup.get("error", "not connected"))
-    ThreadingHTTPServer((HOST, PORT), Handler).serve_forever()
+    try:
+        if os.environ.get("VN_EMBEDDED") == "1":
+            set_startup_enabled(False)
+        else:
+            apply_startup_preference()
+        log_runtime_startup("Python runtime entered main; embedded=" + str(os.environ.get("VN_EMBEDDED") == "1") + "; pid=" + str(os.getpid()))
+        server = ThreadingHTTPServer((HOST, PORT), Handler)
+        log_runtime_startup("HTTP server listening on " + HOST + ":" + str(PORT) + "; browser setup is lazy")
+        server.serve_forever()
+    except Exception:
+        log_companion_exception()
+        log_runtime_startup(traceback.format_exc())
+        raise\n

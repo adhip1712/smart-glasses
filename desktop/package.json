@@ -1,0 +1,83 @@
+{
+  "name": "minin-desktop",
+  "version": "1.0.5",
+  "private": true,
+  "description": "Minin Windows desktop app with integrated automation",
+  "author": "Minin",
+  "main": "main.cjs",
+  "scripts": {
+    "start": "electron .",
+    "dist:win": "npm run build:automation && electron-builder --win nsis --x64",
+    "build:automation": "powershell -NoProfile -ExecutionPolicy Bypass -File ../desktop-companion/build-embedded.ps1"
+  },
+  "devDependencies": {
+    "electron": "45.2.1",
+    "electron-builder": "26.0.12"
+  },
+  "build": {
+    "appId": "com.visionarynexus.app",
+    "productName": "Minin",
+    "asar": true,
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "main.cjs",
+      "preload.cjs",
+      "package.json",
+      "assets/minin.ico"
+    ],
+    "win": {
+      "signAndEditExecutable": false,
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "artifactName": "Minin-Setup.exe",
+      "icon": "assets/minin.ico"
+    },
+    "nsis": {
+      "differentialPackage": false,
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Minin",
+      "useZip": true
+    },
+    "protocols": [
+      {
+        "name": "Minin sign-in",
+        "schemes": [
+          "visionary-nexus"
+        ]
+      }
+    ],
+    "extraResources": [
+      {
+        "from": "../desktop-companion/dist-embedded-next/VisionaryNexusAutomation",
+        "to": "automation",
+        "filter": [
+          "**/*"
+        ]
+      }
+    ],
+    "compression": "normal",
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "adhip1712",
+        "repo": "smart-glasses",
+        "releaseType": "release"
+      }
+    ]
+  },
+  "dependencies": {
+    "electron-updater": "6.6.2"
+  }
+}

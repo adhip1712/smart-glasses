@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import os
+import socket
 import subprocess
 import threading
 import time
@@ -14,10 +15,13 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
+import psutil
+
 _LOCK = threading.RLock()
 _PROCESS = None
 _ACTIVE = None
 _PROFILE = Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "VisionaryNexus" / "ChromeAutomationProfile"
+_SESSION_FILE = _PROFILE.parent / "ChromeAutomationSession.json"
 _BASE_PORT = int(os.environ.get("VN_BROWSER_CDP_PORT", "9222"))
 _PORT_LIMIT = 12
 
@@ -41,6 +45,84 @@ def _candidates():
             yield str(path), label
 
 
+def _chrome_user_data_dir():
+    return Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "Google" / "Chrome" / "User Data"
+
+
+def discover_chrome_profiles():
+    """Return display-safe profile names and the user's preferred profile."""
+    user_data = _chrome_user_data_dir()
+    state = {}
+    try:
+        loaded = json.loads((user_data / "Local State").read_text(encoding="utf-8"))
+        if isinstance(loaded, dict):
+            state = loaded
+    except (OSError, ValueError):
+        pass
+
+    profile_state = state.get("profile")
+    if not isinstance(profile_state, dict):
+        profile_state = {}
+    info_cache = profile_state.get("info_cache")
+    if not isinstance(info_cache, dict):
+        info_cache = {}
+    last_used = profile_state.get("last_used")
+    profiles = {}
+
+    if user_data.is_dir():
+        try:
+            folders = list(user_data.iterdir())
+        except OSError:
+            folders = []
+        for folder in folders:
+            if not folder.is_dir() or not (folder.name == "Default" or folder.name.startswith("Profile ")):
+                continue
+            metadata = info_cache.get(folder.name, {})
+            label = metadata.get("name") if isinstance(metadata, dict) else None
+            label = " ".join(str(label or folder.name).split())[:80]
+            profiles[folder.name] = label or folder.name
+
+    preferred = last_used if isinstance(last_used, str) and last_used in profiles else None
+    if preferred is None:
+        preferred = "Default" if "Default" in profiles else next(iter(profiles), None)
+
+    ordered = sorted(profiles, key=lambda value: (value != "Default", value.casefold()))
+    return {
+        "profiles": [{"name": profiles[directory], "preferred": directory == preferred} for directory in ordered],
+        "profile_count": len(ordered),
+        "preferred_profile": profiles.get(preferred, ""),
+        "preferred_profile_directory": preferred or "",
+    }
+
+
+def _chrome_is_running():
+    for process in psutil.process_iter(["name"]):
+        try:
+            if str(process.info.get("name") or "").casefold() == "chrome.exe":
+                return True
+        except (psutil.Error, OSError):
+            continue
+    return False
+
+
+def browser_installation_status():
+    installed = list(_candidates())
+    chrome = next((item for item in installed if item[1] == "Google Chrome"), None)
+    selected = chrome or next((item for item in installed if item[1] == "Microsoft Edge"), None)
+    profiles = discover_chrome_profiles() if chrome else {
+        "profiles": [], "profile_count": 0, "preferred_profile": "", "preferred_profile_directory": ""
+    }
+    return {
+        "installed": bool(selected),
+        "browser": selected[1] if selected else "",
+        "chrome_installed": chrome is not None,
+        "profiles": profiles["profiles"],
+        "profile_count": profiles["profile_count"],
+        "preferred_profile": profiles["preferred_profile"],
+        "user_browser_running": _chrome_is_running(),
+    }
+
+
 def _version(port):
     try:
         with urllib.request.urlopen(f"http://127.0.0.1:{port}/json/version", timeout=0.8) as response:
@@ -56,45 +138,118 @@ def _set_engine_endpoint(port):
     return browser_engine.CDP_URL
 
 
-def ensure_browser_session():
-    """Ensure a browser is connected; Chrome wins whenever it is installed."""
+def _load_managed_session():
+    try:
+        value = json.loads(_SESSION_FILE.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(value, dict):
+        return None
+    try:
+        port = int(value.get("port"))
+        pid = int(value.get("pid"))
+    except (TypeError, ValueError):
+        return None
+    if not (_BASE_PORT <= port < _BASE_PORT + _PORT_LIMIT) or pid < 1:
+        return None
+    if os.path.normcase(os.path.abspath(str(value.get("profile") or ""))) != os.path.normcase(os.path.abspath(str(_PROFILE))):
+        return None
+    return {
+        "browser": str(value.get("browser") or ""),
+        "executable": str(value.get("executable") or ""),
+        "pid": pid,
+        "port": port,
+        "profile": "Minin managed profile",
+        "launched_by_companion": True,
+    }
+
+
+def _managed_process_is_alive(session):
+    try:
+        process = psutil.Process(session["pid"])
+        if not process.is_running() or process.name().casefold() not in {"chrome.exe", "msedge.exe"}:
+            return False
+        expected_executable = os.path.normcase(os.path.abspath(session["executable"]))
+        if os.path.normcase(os.path.abspath(process.exe())) != expected_executable:
+            return False
+        arguments = [argument.casefold() for argument in process.cmdline()]
+        expected_profile = os.path.normcase(os.path.abspath(str(_PROFILE))).casefold()
+        profile_matches = any(
+            argument.startswith("--user-data-dir=")
+            and os.path.normcase(os.path.abspath(argument.split("=", 1)[1])).casefold() == expected_profile
+            for argument in arguments
+        )
+        return (
+            profile_matches
+            and f"--remote-debugging-port={session['port']}" in arguments
+            and "--remote-debugging-address=127.0.0.1" in arguments
+        )
+    except (psutil.Error, OSError, TypeError, ValueError):
+        return False
+
+
+def _save_managed_session(session):
+    _SESSION_FILE.parent.mkdir(parents=True, exist_ok=True)
+    temporary = _SESSION_FILE.with_suffix(".json.tmp")
+    temporary.write_text(json.dumps({
+        "browser": session["browser"],
+        "executable": session["executable"],
+        "pid": session["pid"],
+        "port": session["port"],
+        "profile": str(_PROFILE),
+    }), encoding="utf-8")
+    temporary.replace(_SESSION_FILE)
+
+
+def _clear_managed_session():
+    try:
+        _SESSION_FILE.unlink()
+    except FileNotFoundError:
+        pass
+
+
+def _port_is_available(port):
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as listener:
+        try:
+            listener.bind(("127.0.0.1", port))
+            return True
+        except OSError:
+            return False
+
+
+def ensure_browser_session(allow_launch=False):
+    """Reconnect only to Minin's managed profile, or launch it when explicitly needed."""
     global _PROCESS, _ACTIVE
     with _LOCK:
         installed = list(_candidates())
         chrome = next((item for item in installed if item[1] == "Google Chrome"), None)
         edge = next((item for item in installed if item[1] == "Microsoft Edge"), None)
-
-        active_ports = {}
-        for port in range(_BASE_PORT, _BASE_PORT + _PORT_LIMIT):
-            details = _version(port)
-            if details:
-                active_ports[port] = details
-
-        # Reuse an existing Chrome session, even if another browser owns 9222.
-        chrome_port = next((port for port, info in active_ports.items()
-                            if "Chrome/" in str(info.get("Browser", ""))), None)
-        if chrome_port is not None:
-            _ACTIVE = {"browser": "Google Chrome", "port": chrome_port,
-                       "launched_by_companion": False, "profile": "existing Chrome automation session"}
-            _set_engine_endpoint(chrome_port)
-            return {"success": True, "connected": True, **_ACTIVE}
-
-        # Edge is a fallback only when Chrome is not installed.
-        if not chrome and active_ports:
-            port, info = next(iter(active_ports.items()))
-            product = str(info.get("Browser", "Chromium")).split("/", 1)[0]
-            _ACTIVE = {"browser": product, "port": port, "launched_by_companion": False,
-                       "profile": "existing browser session"}
-            _set_engine_endpoint(port)
-            return {"success": True, "connected": True, **_ACTIVE}
+        managed = _load_managed_session()
+        if managed and _managed_process_is_alive(managed):
+            if _version(managed["port"]):
+                _ACTIVE = managed
+                _set_engine_endpoint(managed["port"])
+                return {"success": True, "connected": True, **managed}
+            return {
+                "success": False, "connected": False, "installed": True,
+                "browser": managed["browser"], "profile": managed["profile"], "pid": managed["pid"],
+                "error": "Minin's managed browser is running but its automation connection is not ready. Retry shortly; the browser will not be restarted while it is still running.",
+            }
+        if managed:
+            _clear_managed_session()
+        _ACTIVE = None
 
         selected = chrome or edge
         if not selected:
             return {"success": False, "connected": False, "installed": False,
                     "error": "Google Chrome and Microsoft Edge were not found. Install Chrome or Edge to enable browser automation."}
+        if not allow_launch:
+            return {"success": False, "connected": False, "installed": True, "browser": selected[1],
+                    "profile": "Minin managed profile",
+                    "error": "Playwright connects when a browser action needs it. Your everyday Chrome profile remains available through Windows UI Automation."}
 
         free_port = next((port for port in range(_BASE_PORT, _BASE_PORT + _PORT_LIMIT)
-                          if port not in active_ports), None)
+                          if _port_is_available(port)), None)
         if free_port is None:
             return {"success": False, "connected": False,
                     "error": "No free local browser automation port is available."}
@@ -117,11 +272,19 @@ def ensure_browser_session():
         except OSError as exc:
             return {"success": False, "connected": False, "error": f"Could not start {label}: {type(exc).__name__}"}
 
+        managed = {
+                "browser": label,
+                "executable": executable,
+                "port": free_port,
+                "pid": _PROCESS.pid,
+                "profile": "Minin managed profile",
+                "launched_by_companion": True,
+        }
+        _ACTIVE = managed
+        _save_managed_session(managed)
         deadline = time.monotonic() + 12
         while time.monotonic() < deadline:
             if _version(free_port):
-                _ACTIVE = {"browser": label, "port": free_port, "launched_by_companion": True,
-                           "profile": str(_PROFILE), "pid": _PROCESS.pid}
                 _set_engine_endpoint(free_port)
                 return {"success": True, "connected": True, **_ACTIVE}
             time.sleep(0.25)
@@ -130,12 +293,8 @@ def ensure_browser_session():
                 "pid": _PROCESS.pid, "error": f"{label} started, but its local automation connection did not become ready."}
 
 
-def browser_session_status():
-    with _LOCK:
-        if _ACTIVE and _version(_ACTIVE["port"]):
-            _set_engine_endpoint(_ACTIVE["port"])
-            return {"success": True, "connected": True, **_ACTIVE}
-        return ensure_browser_session()
+def browser_session_status(allow_launch=False):
+    return ensure_browser_session(allow_launch=allow_launch)
 
 def open_in_user_chrome(url):
     """Open a URL in the user's last-used Chrome profile, preserving its sign-in."""
@@ -145,15 +304,7 @@ def open_in_user_chrome(url):
         raise RuntimeError("Google Chrome is not installed.")
     executable, _label = selected
 
-    user_data = Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "Google" / "Chrome" / "User Data"
-    profile = "Default"
-    try:
-        state = json.loads((user_data / "Local State").read_text(encoding="utf-8"))
-        candidate = str((state.get("profile") or {}).get("last_used") or "Default")
-        if candidate and Path(candidate).name == candidate and (user_data / candidate).is_dir():
-            profile = candidate
-    except (OSError, ValueError, TypeError):
-        pass
+    profile = discover_chrome_profiles()["preferred_profile_directory"] or "Default"
 
     subprocess.Popen([executable, f"--profile-directory={profile}", str(url)], close_fds=True)
     return {"success": True, "url": str(url), "browser": "Google Chrome", "profile_directory": profile,
