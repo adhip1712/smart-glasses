@@ -1,4 +1,4 @@
-import os,secrets,hashlib
+import os,secrets,hashlib,base64
 from pathlib import Path
 from dotenv import load_dotenv
 load_dotenv(Path(__file__).resolve().parent.parent / '.env')
@@ -40,12 +40,14 @@ def conf(p):
 def list_providers():
  return {"providers":[{"id":p,"name":p.title(),"configured":conf(p)[2]} for p in CFG]}
 @router.get("/oauth/{provider}/start")
-def start(provider:str):
+def start(provider:str,frontend_origin:str=""):
  if provider not in CFG: raise HTTPException(404,"Unknown provider")
  client,secret,ready=conf(provider)
  if not ready: raise HTTPException(503,"Add this provider's credentials to the backend environment first.")
  red=os.getenv(provider.upper()+"_REDIRECT_URI",BACK+"/api/auth/oauth/"+provider+"/callback")
- state=secrets.token_urlsafe(32); Identity.__table__.create(bind=engine,checkfirst=True); Ticket.__table__.create(bind=engine,checkfirst=True); OAuthState.__table__.create(bind=engine,checkfirst=True); db=SessionLocal(); db.add(OAuthState(state_hash=hashlib.sha256(state.encode()).hexdigest(),provider=provider,expires_at=datetime.utcnow()+timedelta(minutes=10))); db.commit(); db.close(); scope={"google":"openid email profile","facebook":"email public_profile","apple":"name email","microsoft":"openid profile email User.Read","github":"read:user user:email"}[provider]
+ desktop_origin="visionary-nexus://auth" if frontend_origin=="visionary-nexus://auth" else FRONT
+ state=secrets.token_urlsafe(32)+"."+base64.urlsafe_b64encode(desktop_origin.encode("utf-8")).decode("ascii").rstrip("=")
+ Identity.__table__.create(bind=engine,checkfirst=True); Ticket.__table__.create(bind=engine,checkfirst=True); OAuthState.__table__.create(bind=engine,checkfirst=True); db=SessionLocal(); db.add(OAuthState(state_hash=hashlib.sha256(state.encode()).hexdigest(),provider=provider,expires_at=datetime.utcnow()+timedelta(minutes=10))); db.commit(); db.close(); scope={"google":"openid email profile","facebook":"email public_profile","apple":"name email","microsoft":"openid profile email User.Read","github":"read:user user:email"}[provider]
  q={"client_id":client,"redirect_uri":red,"response_type":"code","scope":scope,"state":state}
  if provider=="google": q["prompt"]="select_account"
  return RedirectResponse(AUTH[provider]+"?"+urlencode(q))
@@ -115,19 +117,32 @@ def complete(p,code,state,request):
    db.add(Identity(user_id=user.id,provider=p,subject=sub,email=email))
   user.last_login_at=datetime.utcnow(); raw=secrets.token_urlsafe(36); db.add(Ticket(ticket_hash=hashlib.sha256(raw.encode()).hexdigest(),user_id=user.id,expires_at=datetime.utcnow()+timedelta(minutes=2))); db.commit(); return raw
  finally: db.close()
-def redirect(ticket=None,error=None):
- return RedirectResponse(FRONT+"/auth/callback"+("?oauth_ticket="+ticket if ticket else "?oauth_error="+error),status_code=303)
+def frontend_from_state(state):
+ try:
+  encoded=state.rsplit(".",1)[1]
+  decoded=base64.urlsafe_b64decode(encoded+"="*((4-len(encoded)%4)%4)).decode("utf-8")
+  return "visionary-nexus://auth" if decoded=="visionary-nexus://auth" else FRONT
+ except Exception:
+  return FRONT
+def redirect(ticket=None,error=None,frontend_origin=None):
+ origin=frontend_origin or FRONT
+ target=origin+"/callback" if origin=="visionary-nexus://auth" else origin+"/auth/callback"
+ query=urlencode({"oauth_ticket":ticket} if ticket else {"oauth_error":error or "failed"})
+ return RedirectResponse(target+"?"+query,status_code=303)
 @router.get("/oauth/{provider}/callback")
 def callback(provider:str,request:Request,code:str="",state:str="",error:str=""):
  if provider not in CFG: raise HTTPException(404,"Unknown provider")
- if error: return redirect(error="cancelled")
+ if error: return redirect(error="cancelled",frontend_origin=frontend_from_state(state))
  if not code: raise HTTPException(400,"Missing authorization code")
- return redirect(ticket=complete(provider,code,state,request))
+ ticket=complete(provider,code,state,request)
+ return redirect(ticket=ticket,frontend_origin=frontend_from_state(state))
 @router.post("/oauth/apple/callback")
 async def apple_callback(request:Request):
  f=await request.form()
- if f.get("error"): return redirect(error="cancelled")
- return redirect(ticket=complete("apple",str(f.get("code","")),str(f.get("state","")),request))
+ state=str(f.get("state",""))
+ if f.get("error"): return redirect(error="cancelled",frontend_origin=frontend_from_state(state))
+ ticket=complete("apple",str(f.get("code","")),state,request)
+ return redirect(ticket=ticket,frontend_origin=frontend_from_state(state))
 @router.post("/oauth/exchange")
 def exchange(payload:dict):
  raw=str(payload.get("ticket",""))
