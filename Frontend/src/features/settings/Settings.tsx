@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { apiFetch, readJson, setSession } from '../../services/api'
+import { apiFetch, getSessionApiUrl, getStoredUser, getToken, readJson, setSession } from '../../services/api'
 import { isSupportedMusicProvider, normalizePreference } from '../../services/preferences'
 import { getCompanionAutomationHealth, inspectCompanionBrowserPage, type CompanionAutomationHealth } from '../../services/companion'
 
@@ -153,6 +153,41 @@ function SettingRow({
 }
 
 export default function Settings({ onSignOut }: { onSignOut?: () => void }) {
+  const [profileName, setProfileName] = useState(() => getStoredUser()?.display_name || '')
+  const [profileSaving, setProfileSaving] = useState(false)
+  const [profileStatus, setProfileStatus] = useState('')
+
+  const saveProfileName = async () => {
+    const cleanName = profileName.trim()
+    if (!cleanName) {
+      setProfileStatus('Enter a name before saving.')
+      return
+    }
+    const token = getToken()
+    if (!token) {
+      setProfileStatus('Sign in to edit your profile name.')
+      return
+    }
+    setProfileSaving(true)
+    setProfileStatus('Saving…')
+    try {
+      const response = await apiFetch('/api/auth/profile', {
+        method: 'PATCH',
+        body: JSON.stringify({ display_name: cleanName }),
+      })
+      const saved = await readJson<{ user?: { id: number; email: string; display_name: string | null }; detail?: string }>(response)
+      if (!response.ok || !saved?.user) throw new Error(saved?.detail || 'Could not save your profile name.')
+      setSession(token, saved.user, getSessionApiUrl())
+      setProfileName(saved.user.display_name || '')
+      setProfileStatus('Name saved.')
+      window.dispatchEvent(new Event('minin:profile-updated'))
+    } catch (error) {
+      setProfileStatus(error instanceof Error ? error.message : 'Could not save your profile name.')
+    } finally {
+      setProfileSaving(false)
+    }
+  }
+
   // =========================
   // AI
   // =========================
@@ -650,7 +685,30 @@ export default function Settings({ onSignOut }: { onSignOut?: () => void }) {
       </Section>
 
       <Section title="Account">
-        <SettingRow label="Sign out" description="Sign out of this Visionary Nexus account on this browser">
+        <div className="space-y-2">
+          <label htmlFor="minin-profile-name" className="block font-mono text-xs text-white/80">Display name</label>
+          <div className="flex flex-col sm:flex-row gap-2">
+            <input
+              id="minin-profile-name"
+              type="text"
+              value={profileName}
+              onChange={event => { setProfileName(event.target.value); setProfileStatus('Unsaved changes') }}
+              maxLength={80}
+              placeholder="Your name"
+              className="min-w-0 flex-1 rounded-lg border border-white/20 bg-transparent px-3 py-2 font-mono text-xs text-white outline-none focus:border-emerald-400"
+            />
+            <button
+              type="button"
+              onClick={saveProfileName}
+              disabled={profileSaving}
+              className="rounded-lg border border-emerald-400/40 px-4 py-2 font-mono text-xs font-semibold text-emerald-200 transition hover:bg-emerald-400/10 disabled:opacity-50"
+            >
+              {profileSaving ? 'Saving…' : 'Save name'}
+            </button>
+          </div>
+          {profileStatus && <p role="status" className="font-mono text-[10px] text-white/55">{profileStatus}</p>}
+        </div>
+        <SettingRow label="Sign out" description="Sign out of this account on this browser">
           <button
             type="button"
             onClick={() => {
