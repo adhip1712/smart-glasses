@@ -163,7 +163,8 @@ export default function App() {
   // Play the intro once when a browser tab session starts. Ordinary refreshes
   // keep the session marker; a hard-refresh shortcut clears it before reload.
   const [showIntro, setShowIntro] = useState(() => {
-    if (window.location.pathname === '/download') return false
+    const desktopShell = Boolean((window as Window & { mininDesktop?: { isDesktop?: boolean } }).mininDesktop?.isDesktop)
+    if (desktopShell || window.location.pathname === '/download') return false
     const params = new URLSearchParams(window.location.search)
     const isOAuthReturn = params.has('oauth_ticket') || params.has('oauth_error')
     try {
