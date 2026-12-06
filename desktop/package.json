@@ -1,6 +1,6 @@
 {
   "name": "visionary-nexus-desktop",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "private": true,
   "description": "Visionary Nexus Windows desktop client",
   "author": "Visionary Nexus",
@@ -23,13 +23,19 @@
     "protocols": [
       {
         "name": "Visionary Nexus Authentication",
-        "schemes": ["visionarynexus"]
+        "schemes": [
+          "visionarynexus"
+        ]
       }
     ],
     "directories": {
       "output": "release"
     },
-    "files": ["main.cjs", "preload.cjs", "package.json"],
+    "files": [
+      "main.cjs",
+      "preload.cjs",
+      "package.json"
+    ],
     "publish": [
       {
         "provider": "github",
@@ -40,7 +46,14 @@
     ],
     "win": {
       "signAndEditExecutable": false,
-      "target": [{ "target": "nsis", "arch": ["x64"] }],
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
       "artifactName": "Visionary-Nexus-Setup-${version}.${ext}"
     },
     "nsis": {
