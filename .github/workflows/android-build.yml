@@ -15,6 +15,11 @@ permissions:
 jobs:
   android:
     runs-on: ubuntu-latest
+    env:
+      MININ_ANDROID_KEYSTORE_BASE64: ${{ secrets.MININ_ANDROID_KEYSTORE_BASE64 }}
+      MININ_ANDROID_STORE_PASSWORD: ${{ secrets.MININ_ANDROID_STORE_PASSWORD }}
+      MININ_ANDROID_KEY_ALIAS: ${{ secrets.MININ_ANDROID_KEY_ALIAS }}
+      MININ_ANDROID_KEY_PASSWORD: ${{ secrets.MININ_ANDROID_KEY_PASSWORD }}
     steps:
       - name: Check out Minin source
         uses: actions/checkout@v4
@@ -58,29 +63,56 @@ jobs:
         working-directory: Frontend
         run: npx cap sync android
 
-      - name: Build installable Android APK
+      - name: Restore persistent Android release signing key
+        if: env.MININ_ANDROID_KEYSTORE_BASE64 != ''
+        run: |
+          echo "$MININ_ANDROID_KEYSTORE_BASE64" | base64 --decode > Frontend/android/app/minin-release-key.jks
+          test -s Frontend/android/app/minin-release-key.jks
+
+      - name: Build signed Android release APK
+        if: env.MININ_ANDROID_KEYSTORE_BASE64 != ''
+        working-directory: Frontend/android
+        env:
+          MININ_ANDROID_KEYSTORE_PATH: app/minin-release-key.jks
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleRelease
+
+      - name: Build unsigned-key debug preview (no release signing secret configured)
+        if: env.MININ_ANDROID_KEYSTORE_BASE64 == ''
         working-directory: Frontend/android
         run: |
           chmod +x gradlew
           ./gradlew assembleDebug
 
-      - name: Upload APK build artifact
+      - name: Upload signed APK artifact
+        if: env.MININ_ANDROID_KEYSTORE_BASE64 != ''
         uses: actions/upload-artifact@v4
         with:
-          name: minin-android-1.0.2
+          name: minin-android-release-1.0.3
+          path: Frontend/android/app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload debug preview artifact
+        if: env.MININ_ANDROID_KEYSTORE_BASE64 == ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: minin-android-debug-preview-1.0.3
           path: Frontend/android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 30
 
-      - name: Publish Minin Android APK
-        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+      - name: Publish signed Minin Android APK
+        if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && env.MININ_ANDROID_KEYSTORE_BASE64 != ''
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: android-v1.0.2
+          tag_name: android-v1.0.3
           target_commitish: minin
-          name: Minin Android 1.0.2
+          name: Minin Android 1.0.3
+          body: "Minin Android 1.0.3 with in-app update checks.\n\nversionCode: 4"
           prerelease: true
           make_latest: false
-          files: Frontend/android/app/build/outputs/apk/debug/app-debug.apk
+          files: Frontend/android/app/build/outputs/apk/release/app-release.apk
         env:
-          GITHUB_TOKEN: \${{ secrets.GITHUB_TOKEN }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
