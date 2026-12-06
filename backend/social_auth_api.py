@@ -21,7 +21,7 @@ FRONT=os.getenv("OAUTH_FRONTEND_URL","https://minin-smart.vercel.app").rstrip("/
 
 def allowed_frontend_origins():
  configured=[x.strip().rstrip("/") for x in os.getenv("OAUTH_ALLOWED_FRONTEND_ORIGINS","").split(",") if x.strip()]
- defaults=[FRONT,"https://minin-smart.vercel.app","https://visionary-nexus-theta.vercel.app","https://visionary-vexus-adhip17122012-6679.vercel.app","https://visionary-vexus-git-main-adhip17122012-6679.vercel.app","http://localhost:8443","http://127.0.0.1:8443","visionary-nexus://auth"]
+ defaults=[FRONT,"https://minin-smart.vercel.app","https://visionary-nexus-theta.vercel.app","https://visionary-vexus-adhip17122012-6679.vercel.app","https://visionary-vexus-git-main-adhip17122012-6679.vercel.app","http://localhost:8443","http://127.0.0.1:8443","http://localhost:5174","http://127.0.0.1:5174","visionary-nexus://auth"]
  return set(defaults+configured)
 
 def safe_frontend_origin(value):
