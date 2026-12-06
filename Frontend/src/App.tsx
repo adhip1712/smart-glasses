@@ -142,14 +142,21 @@ export default function App() {
   const [status, setStatus] = useState<SystemStatus>({ backend: false, aiProvider: 'Checking', glassesOnline: 0, wifiLabel: 'UNKNOWN' })
   const [authReady, setAuthReady] = useState(false)
   const [authenticated, setAuthenticated] = useState(false)
+  const [, setProfileVersion] = useState(0)
   const storedUser = getStoredUser()
   const displayName = storedUser?.display_name?.trim() || storedUser?.email?.split('@')[0] || 'My Workspace'
+
+  useEffect(() => {
+    const refreshProfile = () => setProfileVersion(version => version + 1)
+    window.addEventListener('minin:profile-updated', refreshProfile)
+    return () => window.removeEventListener('minin:profile-updated', refreshProfile)
+  }, [])
   const userInitialsText = displayName.trim().split(/\s+/).slice(0, 2).map(part => part[0]?.toUpperCase() || '').join('') || 'VN'
   const avatarUrl = (storedUser as (typeof storedUser & { avatar_url?: string | null }) | null)?.avatar_url || null
 
   useEffect(() => {
     document.title = authenticated && storedUser
-      ? displayName + ' | VN-' + storedUser.id
+      ? 'Minin | ' + displayName
       : 'Minin'
   }, [authenticated, displayName, storedUser?.id])
 
