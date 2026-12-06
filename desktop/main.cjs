@@ -24,6 +24,7 @@ let automationRestartTimer = null
 let automationRestartAttempt = 0
 let legacyCompanionMigrationDone = false
 let desktopUpdateCheckTimer = null
+let startupScreenTimer = null
 
 app.setName('Minin')
 app.setAppUserModelId('com.visionarynexus.app')
@@ -86,6 +87,10 @@ function deliverAuthCallback(rawUrl) {
     if (ticket) target.searchParams.set('oauth_ticket', ticket)
     if (error) target.searchParams.set('oauth_error', error)
 
+    if (startupScreenTimer) {
+      clearTimeout(startupScreenTimer)
+      startupScreenTimer = null
+    }
     if (mainWindow && !mainWindow.isDestroyed()) {
       if (mainWindow.isMinimized()) mainWindow.restore()
       mainWindow.show()
@@ -404,8 +409,22 @@ async function createWindow() {
   })
 
   try {
-    await mainWindow.loadURL(pendingAuthUrl || APP_URL)
-    pendingAuthUrl = null
+    if (pendingAuthUrl) {
+      const callbackTarget = pendingAuthUrl
+      pendingAuthUrl = null
+      await mainWindow.loadURL(callbackTarget)
+    } else {
+      // Show the supplied full-window animated Minin identity screen first.
+      await mainWindow.loadFile(path.join(__dirname, 'splash.html'))
+      startupScreenTimer = setTimeout(() => {
+        startupScreenTimer = null
+        if (mainWindow && !mainWindow.isDestroyed()) {
+          mainWindow.loadURL(APP_URL).catch(error => {
+            writeMainLog('Could not open Minin after startup screen: ' + error.message)
+          })
+        }
+      }, 3200)
+    }
   } catch (error) {
     await dialog.showMessageBox(mainWindow, {
       type: 'warning',
@@ -439,6 +458,8 @@ app.on('before-quit', () => {
   app.isQuitting = true
   if (desktopUpdateCheckTimer) clearInterval(desktopUpdateCheckTimer)
   desktopUpdateCheckTimer = null
+  if (startupScreenTimer) clearTimeout(startupScreenTimer)
+  startupScreenTimer = null
   stopAutomationRuntime()
 })
 
