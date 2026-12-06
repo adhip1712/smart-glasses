@@ -2961,7 +2961,7 @@ const AIAssistant: React.FC<{
 
         <div className="flex items-center gap-3">
 
-          <div className="flex flex-col items-end gap-1">
+          <div className="hidden">
             <button
               type="button"
               onClick={() => speakText("Visionary Nexus voice responses are working. You should hear this through your laptop speakers.", { force: true, onStart: () => setSpeechStatus("Speaking"), onEnd: () => setSpeechStatus("Voice ready"), onError: error => setSpeechStatus("Speech error: " + error) })}
@@ -2977,7 +2977,7 @@ const AIAssistant: React.FC<{
 
           {/* MUSIC STATUS */}
 
-          <div className="px-3 py-2 rounded-xl text-xs border border-white/10 bg-white/5 max-w-[260px] text-right">
+          <div className="hidden">
             <div className="font-medium">
               {musicPlaying ? "Music Playing" : "Music Ready"}
             </div>
