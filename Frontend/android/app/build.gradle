@@ -1,5 +1,11 @@
 apply plugin: 'com.android.application'
 
+def mininKeystorePath = System.getenv("MININ_ANDROID_KEYSTORE_PATH")
+def mininStorePassword = System.getenv("MININ_ANDROID_STORE_PASSWORD")
+def mininKeyAlias = System.getenv("MININ_ANDROID_KEY_ALIAS")
+def mininKeyPassword = System.getenv("MININ_ANDROID_KEY_PASSWORD")
+def hasMininReleaseSigning = mininKeystorePath && mininStorePassword && mininKeyAlias && mininKeyPassword
+
 android {
     namespace = "com.visionarynexus.app"
     compileSdk = rootProject.ext.compileSdkVersion
@@ -7,25 +13,36 @@ android {
         applicationId "com.visionarynexus.app"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 3
-        versionName "1.0.2"
+        versionCode 4
+        versionName "1.0.3"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
-             // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
-             // Default: https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
+        }
+    }
+    signingConfigs {
+        release {
+            if (hasMininReleaseSigning) {
+                storeFile file(mininKeystorePath)
+                storePassword mininStorePassword
+                keyAlias mininKeyAlias
+                keyPassword mininKeyPassword
+            }
         }
     }
     buildTypes {
         release {
             minifyEnabled false
+            if (hasMininReleaseSigning) {
+                signingConfig signingConfigs.release
+            }
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }
     }
 }
 
 repositories {
-    flatDir{
+    flatDir {
         dirs '../capacitor-cordova-android-plugins/src/main/libs', 'libs'
     }
 }
