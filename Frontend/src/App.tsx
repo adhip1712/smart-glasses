@@ -296,8 +296,8 @@ export default function App() {
         <button className="brand identity-brand" type="button" onClick={() => setActiveTab('settings')}>
           {avatarUrl ? <img className="avatar brand-avatar" src={avatarUrl} alt="" /> : <span className="avatar brand-avatar">{userInitialsText}</span>}
           <span>
-            <b>{displayName.toUpperCase()}</b>
-            <small>ID / VN-{storedUser?.id ?? 'GUEST'}</small>
+            <b className="minin-wordmark">MININ</b>
+            <small className="minin-subbrand">VISIONARY NEXUS</small>
           </span>
         </button>
 
