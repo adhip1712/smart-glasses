@@ -486,25 +486,10 @@ export default function Device() {
                     <span className="font-display text-sm font-bold text-white tracking-wider">{device.name}</span>
                     <StatusPill status={device.status} />
                   </div>
-                  <div className="font-mono text-[10px] text-white/40 flex flex-wrap gap-x-4 gap-y-1">
-                    <span>ID <span style={{ color: '#00e5ff' }}>{device.device_id}</span></span>
-                    <span>HW {device.hardware_uid ?? 'not reported yet'}</span>
-                    <span>TOKEN ••••{device.device_token_last4 ?? '----'}</span>
-                  </div>
-                  <div className="font-mono text-[10px] text-white/30">
-                    {device.status_detail ?? '—'}
-                  </div>
+                  <div className="text-xs text-white/50">{device.online ? 'Ready to use' : 'Finish setup to connect your glasses'}</div>
                 </div>
 
-                <div className="font-mono text-[10px] text-white/40 grid grid-cols-2 gap-x-4 gap-y-1">
-                  <span>Wi-Fi</span><span className="text-white/70">{device.wifi_ssid ?? '—'}</span>
-                  <span>IP</span><span className="text-white/70">{device.ip_address ?? '—'}</span>
-                  <span>Heartbeat</span><span className="text-white/70">{humanAge(device.heartbeat_age_seconds)}</span>
-                  <span>Counts</span>
-                  <span className="text-white/70">
-                    reg {device.registration_count} · hb {device.heartbeat_count} · setup {device.setup_attempts}
-                  </span>
-                </div>
+
 
                 <div className="flex lg:flex-col gap-2">
                   {device.awaiting_approval && (
@@ -753,7 +738,7 @@ export default function Device() {
                   RESTART SETUP
                 </button>
                 <span className="font-mono text-[10px] text-white/30">
-                  both keep device {sessionDevice.device_id}
+                  both keep your glasses connected
                 </span>
               </div>
             </div>
