@@ -153,3 +153,28 @@ def session(request: Request):
         raise HTTPException(status_code=401, detail="Not authenticated.")
     return {"user": _public_user(user)}
 
+class ProfileUpdateRequest(BaseModel):
+    display_name: str = Field(min_length=1, max_length=80)
+
+
+@router.patch("/profile")
+def update_profile(payload: ProfileUpdateRequest, request: Request):
+    current_user = getattr(request.state, "auth_user", None)
+    if not current_user:
+        raise HTTPException(status_code=401, detail="Not authenticated.")
+
+    display_name = payload.display_name.strip()
+    if not display_name:
+        raise HTTPException(status_code=422, detail="Enter a name before saving.")
+
+    db = SessionLocal()
+    try:
+        user = db.query(User).filter(User.id == current_user.id).first()
+        if not user:
+            raise HTTPException(status_code=404, detail="Account not found.")
+        user.display_name = display_name
+        db.commit()
+        db.refresh(user)
+        return {"user": _public_user(user)}
+    finally:
+        db.close()
