@@ -1,6 +1,6 @@
 {
   "name": "minin-desktop",
-  "version": "1.0.7",
+  "version": "1.0.8",
   "private": true,
   "description": "Minin Windows desktop app with integrated automation",
   "author": "Minin",
@@ -29,7 +29,6 @@
       "assets/minin.ico"
     ],
     "win": {
-      "signAndEditExecutable": false,
       "target": [
         {
           "target": "nsis",
