@@ -1341,6 +1341,8 @@ app.add_middleware(
         "http://127.0.0.1:4173",
         "http://localhost:8443",
         "http://127.0.0.1:8443",
+        "http://localhost:5174",
+        "http://127.0.0.1:5174",
         "https://visionary-vexus.vercel.app",
         "https://minin-smart.vercel.app",
         "https://localhost",
