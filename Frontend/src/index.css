@@ -242,3 +242,20 @@ input[type="range"]::-webkit-slider-runnable-track {
   border-radius: 4px;
   height: 4px;
 }
+
+
+/* Clean fields: transparent backgrounds with a subtle outline. */
+input:not([type="range"]):not([type="checkbox"]):not([type="radio"]),
+textarea,
+select {
+  background-color: transparent !important;
+  border: 1px solid rgba(255, 255, 255, 0.22) !important;
+  box-shadow: none;
+}
+input:not([type="range"]):not([type="checkbox"]):not([type="radio"]):focus,
+textarea:focus,
+select:focus {
+  outline: none;
+  border-color: rgba(255, 255, 255, 0.48) !important;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08);
+}
