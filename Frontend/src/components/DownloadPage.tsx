@@ -1,75 +1,59 @@
-import { useState } from 'react'
+const windowsInstaller = 'https://github.com/adhip1712/smart-glasses/releases/download/v1.0.8/Minin-Setup.exe'
+const androidInstaller = 'https://github.com/adhip1712/smart-glasses/releases/download/android-v1.0.3/app-release.apk'
 
-const installerUrl = '/downloads/VisionaryNexusCompanion-Setup.exe'
-const checksumUrl = '/downloads/VisionaryNexusCompanion-Setup.exe.sha256'
+function DownloadIcon() {
+  return (
+    <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+      <path d="M12 3v12m0 0 4-4m-4 4-4-4M4 17v3h16v-3" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  )
+}
 
 export default function DownloadPage() {
-  const [copied, setCopied] = useState(false)
-
-  async function copyChecksum() {
-    try {
-      const response = await fetch(checksumUrl)
-      if (!response.ok) throw new Error('Checksum unavailable')
-      const value = (await response.text()).trim().split(/\s+/)[0]
-      await navigator.clipboard.writeText(value)
-      setCopied(true)
-      window.setTimeout(() => setCopied(false), 1800)
-    } catch {
-      setCopied(false)
-    }
-  }
-
   return (
-    <main className="min-h-screen bg-black px-5 py-12 text-white">
-      <div className="mx-auto flex min-h-[75vh] max-w-3xl flex-col justify-center">
-        <a href="/" className="mb-12 inline-flex w-fit items-center gap-2 text-xs tracking-[0.18em] text-white/55 transition hover:text-white">
-          <span aria-hidden="true">←</span> VISIONARY NEXUS
+    <main className="min-h-screen bg-[#080d0a] px-5 py-12 text-white">
+      <div className="mx-auto flex min-h-[75vh] max-w-4xl flex-col justify-center">
+        <a href="/" className="mb-12 inline-flex w-fit items-center gap-2 text-xs tracking-[0.2em] text-white/55 transition hover:text-white">
+          <span aria-hidden="true">←</span> MININ
         </a>
 
-        <div className="rounded-3xl border border-white/15 bg-white/[0.035] p-7 shadow-[0_24px_90px_rgba(255,255,255,0.04)] sm:p-10">
-          <p className="mb-4 text-[10px] tracking-[0.35em] text-white/45">WINDOWS DESKTOP COMPANION</p>
-          <h1 className="text-3xl font-semibold tracking-tight sm:text-5xl">Make your PC part of Visionary Nexus.</h1>
+        <div className="mb-8">
+          <p className="mb-4 text-[10px] tracking-[0.35em] text-emerald-200/55">OFFICIAL DOWNLOADS</p>
+          <h1 className="text-4xl font-semibold tracking-tight sm:text-6xl">Get Minin.</h1>
           <p className="mt-5 max-w-2xl text-sm leading-7 text-white/60">
-            Install the Windows Companion to let Visionary Nexus interact with supported desktop apps and browser tabs.
+            Choose your device to install Minin. The Windows automation runtime is built into the desktop app;
+            no separate Companion installer is required.
           </p>
-
-          <div className="mt-8 flex flex-wrap items-center gap-3 text-[11px] text-white/50">
-            <span className="rounded-full border border-white/15 px-3 py-1.5">Version 3.8.0</span>
-            <span className="rounded-full border border-white/15 px-3 py-1.5">Windows 10 / 11</span>
-            <span className="rounded-full border border-white/15 px-3 py-1.5">45.2 MB</span>
-          </div>
-
-          <a
-            href={installerUrl}
-            download="VisionaryNexusCompanion-Setup.exe"
-            className="mt-9 flex w-full items-center justify-center gap-3 rounded-xl bg-white px-6 py-4 text-sm font-semibold tracking-wide text-black transition hover:bg-white/85 focus:outline-none focus:ring-2 focus:ring-white focus:ring-offset-4 focus:ring-offset-black sm:w-fit"
-          >
-            <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
-              <path d="M12 3v12m0 0 4-4m-4 4-4-4M4 17v3h16v-3" strokeLinecap="round" strokeLinejoin="round" />
-            </svg>
-            Download for Windows
-          </a>
-
-          <div className="mt-10 border-t border-white/10 pt-7">
-            <h2 className="text-xs font-semibold tracking-[0.18em] text-white/80">INSTALLATION</h2>
-            <ol className="mt-4 space-y-3 text-sm leading-6 text-white/55">
-              <li><span className="mr-3 text-white">01</span> Open the downloaded setup file.</li>
-              <li><span className="mr-3 text-white">02</span> Follow the Windows installer prompts.</li>
-              <li><span className="mr-3 text-white">03</span> Open Visionary Nexus. The Companion can start with Windows; you can change this in Settings.</li>
-            </ol>
-          </div>
-
-          <div className="mt-8 flex flex-wrap items-center justify-between gap-3 border-t border-white/10 pt-5">
-            <p className="text-[11px] leading-5 text-white/35">Installer integrity · SHA-256</p>
-            <button type="button" onClick={() => void copyChecksum()} className="text-[11px] text-white/65 underline decoration-white/25 underline-offset-4 hover:text-white">
-              {copied ? 'Checksum copied' : 'Copy checksum'}
-            </button>
-          </div>
         </div>
 
-        <p className="mt-6 text-center text-[10px] tracking-wide text-white/30">
-          Visionary Nexus · Windows Companion
-        </p>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <section className="rounded-3xl border border-white/15 bg-white/[0.035] p-7 shadow-[0_24px_90px_rgba(255,255,255,0.04)] sm:p-9">
+            <p className="text-[10px] tracking-[0.25em] text-white/45">WINDOWS DESKTOP</p>
+            <h2 className="mt-3 text-2xl font-semibold">Minin for Windows</h2>
+            <p className="mt-3 min-h-14 text-sm leading-6 text-white/55">Windows 10 and 11 · x64 · Version 1.0.8</p>
+            <a href={windowsInstaller} className="mt-7 flex w-full items-center justify-center gap-3 rounded-xl bg-white px-5 py-4 text-sm font-semibold text-black transition hover:bg-emerald-100 focus:outline-none focus:ring-2 focus:ring-emerald-200">
+              <DownloadIcon /> Download for Windows
+            </a>
+          </section>
+
+          <section className="rounded-3xl border border-emerald-200/20 bg-emerald-200/[0.035] p-7 shadow-[0_24px_90px_rgba(110,231,183,0.05)] sm:p-9">
+            <p className="text-[10px] tracking-[0.25em] text-emerald-100/55">ANDROID</p>
+            <h2 className="mt-3 text-2xl font-semibold">Minin for Android</h2>
+            <p className="mt-3 min-h-14 text-sm leading-6 text-white/55">Android · APK · Version 1.0.3</p>
+            <a href={androidInstaller} className="mt-7 flex w-full items-center justify-center gap-3 rounded-xl bg-emerald-100 px-5 py-4 text-sm font-semibold text-[#07110b] transition hover:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-200">
+              <DownloadIcon /> Download APK
+            </a>
+          </section>
+        </div>
+
+        <div className="mt-8 rounded-2xl border border-white/10 px-6 py-5 text-xs leading-6 text-white/45">
+          <p className="font-semibold tracking-[0.16em] text-white/75">INSTALLATION</p>
+          <p className="mt-2">Windows: open Minin-Setup.exe and follow the installer.</p>
+          <p>Android: download the APK, open it, and approve installation when Android asks. Only install APKs you trust.</p>
+          <p className="mt-3">Minin Windows automation is included in the desktop installer. Do not install the retired Windows Companion.</p>
+        </div>
+
+        <p className="mt-7 text-center text-[10px] tracking-[0.18em] text-white/25">MININ · OFFICIAL APP DOWNLOADS</p>
       </div>
     </main>
   )
