@@ -361,7 +361,7 @@ export default function Device() {
   /** Push our backend address to a device hosting its setup AP. */
   const handlePushBackendUrl = useCallback(async () => {
     if (!deviceBackendUrl) {
-      setFormError('Could not determine a LAN address for the backend')
+      setFormError('Could not prepare the connection. Please try again.')
       return
     }
 
@@ -370,7 +370,7 @@ export default function Device() {
     appendLog(
       pushed
         ? `Backend address ${deviceBackendUrl} sent to the device`
-        : 'Device not reachable on 192.168.4.1 - it will discover the backend itself',
+        : 'Your glasses will try to connect automatically.',
       pushed ? 'success' : 'warn',
     )
   }, [deviceBackendUrl, appendLog])
@@ -628,18 +628,9 @@ export default function Device() {
                 </button>
               </div>
 
-              <div className="font-mono text-[10px] text-white/30 space-y-1">
-                <div>
-                  Option A (typical): join the device&apos;s own Wi-Fi
-                  (<span className="text-white/50">VisionaryNexus-XXXX</span>), open
-                  <span className="text-white/50"> http://192.168.4.1/</span> and type only the
-                  Wi-Fi name + password. The device then appears here for approval.
-                </div>
-                <div>
-                  Option B: type the Wi-Fi details here — the device collects them, and its
-                  credential, when you approve it.
-                </div>
-                <div>Either way this updates the existing device · no new record.</div>
+              <div className="text-xs leading-relaxed text-white/40 space-y-1">
+                <p>Connect your glasses to the temporary setup network, then enter your home Wi-Fi name and password above.</p>
+                <p>When your glasses appear, confirm that they belong to you. We’ll finish connecting them automatically.</p>
               </div>
             </form>
           )}
@@ -651,11 +642,9 @@ export default function Device() {
                 confirm it is yours:
               </div>
 
-              <div className="rounded-xl p-3 font-mono text-[10px] text-white/50 space-y-1"
+              <div className="rounded-xl p-4 text-sm text-white/70"
                 style={{ border: '1px solid rgba(0,229,255,0.25)', background: 'rgba(0,229,255,0.05)' }}>
-                <div>hardware id <span style={{ color: '#00e5ff' }}>{sessionDevice.hardware_uid ?? 'not reported'}</span></div>
-                <div>device record <span className="text-white/80">{sessionDevice.device_id}</span></div>
-                <div>status <span className="text-white/80">{STATUS_LABELS[sessionDevice.status]}</span></div>
+                Your glasses are ready to be connected. Confirm that this is your device.
               </div>
 
               {formError && <div className="font-mono text-[10px] text-red-300">{formError}</div>}
