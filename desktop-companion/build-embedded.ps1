@@ -1,5 +1,10 @@
 $ErrorActionPreference = "Stop"
 Set-Location $PSScriptRoot
+
+Write-Host "Generating the transparent Minin app symbol..."
+python ..\desktop\scripts\generate-icon.py
+if ($LASTEXITCODE -ne 0) { throw "Minin icon generation failed." }
+
 $Dist = Join-Path $PSScriptRoot "dist-embedded-next"
 $Work = Join-Path $PSScriptRoot "build\pyinstaller-embedded-next"
 $Spec = Join-Path $PSScriptRoot "build\embedded-spec-next"
