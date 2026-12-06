@@ -706,7 +706,7 @@ export default function Device() {
 
               {wizardStep === 'done' && (
                 <div className="font-mono text-xs" style={{ color: '#4ade80' }}>
-                  Device is ONLINE. Heartbeats are updating this same record.
+                  Your glasses are connected and ready to use.
                 </div>
               )}
 
