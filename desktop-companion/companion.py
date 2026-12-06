@@ -483,4 +483,4 @@ if __name__ == "__main__":
     except Exception:
         log_companion_exception()
         log_runtime_startup(traceback.format_exc())
-        raise\n
+        raise
