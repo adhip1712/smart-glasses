@@ -73,7 +73,7 @@ jobs:
         if: env.MININ_ANDROID_KEYSTORE_BASE64 != ''
         working-directory: Frontend/android
         env:
-          MININ_ANDROID_KEYSTORE_PATH: app/minin-release-key.jks
+          MININ_ANDROID_KEYSTORE_PATH: minin-release-key.jks
         run: |
           chmod +x gradlew
           ./gradlew assembleRelease
