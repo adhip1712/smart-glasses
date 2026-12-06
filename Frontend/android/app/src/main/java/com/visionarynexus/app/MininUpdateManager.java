@@ -10,12 +10,11 @@ import android.content.IntentFilter;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.Signature;
+import android.database.Cursor;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Environment;
 import android.provider.Settings;
-import android.database.Cursor;
-import android.webkit.MimeTypeMap;
 import android.widget.Toast;
 
 import androidx.core.content.FileProvider;
@@ -32,10 +31,7 @@ import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
-/**
- * Checks the Minin release manifest and offers a user-approved APK update.
- * Android still requires confirmation before installing an APK.
- */
+/** Checks Minin releases and offers a user-approved APK update. */
 final class MininUpdateManager {
     private static final String MANIFEST_URL = "https://minin-downloads.vercel.app/api/android-update";
     private final Activity activity;
@@ -49,23 +45,17 @@ final class MininUpdateManager {
         @Override public void onReceive(Context context, Intent intent) {
             if (!DownloadManager.ACTION_DOWNLOAD_COMPLETE.equals(intent.getAction())) return;
             long id = intent.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, -1L);
-            if (id != activeDownloadId) return;
-            handleDownloadComplete(id);
+            if (id == activeDownloadId) handleDownloadComplete(id);
         }
     };
 
-    MininUpdateManager(Activity activity) {
-        this.activity = activity;
-    }
+    MininUpdateManager(Activity activity) { this.activity = activity; }
 
     void start() {
         downloadManager = (DownloadManager) activity.getSystemService(Context.DOWNLOAD_SERVICE);
         IntentFilter filter = new IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE);
-        if (Build.VERSION.SDK_INT >= 33) {
-            activity.registerReceiver(downloadReceiver, filter, Context.RECEIVER_NOT_EXPORTED);
-        } else {
-            activity.registerReceiver(downloadReceiver, filter);
-        }
+        if (Build.VERSION.SDK_INT >= 33) activity.registerReceiver(downloadReceiver, filter, Context.RECEIVER_NOT_EXPORTED);
+        else activity.registerReceiver(downloadReceiver, filter);
         receiverRegistered = true;
         checkForUpdates();
     }
@@ -84,6 +74,13 @@ final class MininUpdateManager {
             receiverRegistered = false;
         }
         executor.shutdownNow();
+    }
+
+    private long installedVersionCode() {
+        try {
+            PackageInfo info = activity.getPackageManager().getPackageInfo(activity.getPackageName(), 0);
+            return Build.VERSION.SDK_INT >= 28 ? info.getLongVersionCode() : info.versionCode;
+        } catch (Exception ignored) { return Long.MAX_VALUE; }
     }
 
     private void checkForUpdates() {
@@ -110,10 +107,10 @@ final class MininUpdateManager {
                 int latestCode = manifest.optInt("versionCode", 0);
                 String latestVersion = manifest.optString("version", "new version");
                 String apkUrl = manifest.optString("apkUrl", "");
-                if (latestCode <= BuildConfig.VERSION_CODE || apkUrl.isEmpty()) return;
+                if (latestCode <= installedVersionCode() || apkUrl.isEmpty()) return;
                 activity.runOnUiThread(() -> showUpdateDialog(latestVersion, apkUrl));
             } catch (Exception ignored) {
-                // Updates are optional; a network failure must never block app startup.
+                // An update lookup failure must never block app startup.
             } finally {
                 if (connection != null) connection.disconnect();
             }
@@ -122,12 +119,10 @@ final class MininUpdateManager {
 
     private void showUpdateDialog(String version, String apkUrl) {
         if (activity.isFinishing() || activity.isDestroyed()) return;
-        new AlertDialog.Builder(activity)
-                .setTitle("Minin update available")
+        new AlertDialog.Builder(activity).setTitle("Minin update available")
                 .setMessage("Version " + version + " is available. Download it now? Android will ask you to approve installation.")
                 .setNegativeButton("Later", null)
-                .setPositiveButton("Download", (dialog, which) -> downloadUpdate(apkUrl, version))
-                .show();
+                .setPositiveButton("Download", (dialog, which) -> downloadUpdate(apkUrl, version)).show();
     }
 
     private void downloadUpdate(String apkUrl, String version) {
@@ -135,8 +130,7 @@ final class MininUpdateManager {
             File folder = activity.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
             if (folder == null) throw new IllegalStateException("Download storage unavailable");
             File apk = new File(folder, "minin-update.apk");
-            if (apk.exists() && !apk.delete()) throw new IllegalStateException("Could not replace old update file");
-
+            if (apk.exists() && !apk.delete()) throw new IllegalStateException("Could not replace previous update");
             DownloadManager.Request request = new DownloadManager.Request(Uri.parse(apkUrl));
             request.setTitle("Minin " + version);
             request.setDescription("Downloading Minin update");
@@ -147,7 +141,7 @@ final class MininUpdateManager {
             Toast.makeText(activity, "Downloading Minin update", Toast.LENGTH_SHORT).show();
         } catch (Exception error) {
             new AlertDialog.Builder(activity).setTitle("Update download failed")
-                    .setMessage("Minin could not start the update download. You can try again later.")
+                    .setMessage("Minin could not start the update download. Try again later.")
                     .setPositiveButton("OK", null).show();
         }
     }
@@ -161,16 +155,13 @@ final class MininUpdateManager {
                 Toast.makeText(activity, "Minin update download did not complete", Toast.LENGTH_LONG).show();
                 return;
             }
-        } catch (Exception error) {
-            return;
-        }
+        } catch (Exception error) { return; }
 
         File folder = activity.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
         File apk = folder == null ? null : new File(folder, "minin-update.apk");
         if (apk == null || !apk.isFile() || !hasMatchingSigningCertificate(apk)) {
-            new AlertDialog.Builder(activity)
-                    .setTitle("Update needs a compatible signature")
-                    .setMessage("The downloaded APK was not signed with the same key as this installed copy. Android cannot update it in place. Your current Minin app has not been changed. A consistently signed release is required.")
+            new AlertDialog.Builder(activity).setTitle("Update needs a compatible signature")
+                    .setMessage("Android cannot install this APK over the current app because its signing key is different. Your installed Minin app is unchanged. A stable release signing key is required for in-place updates.")
                     .setPositiveButton("OK", null).show();
             return;
         }
@@ -190,20 +181,14 @@ final class MininUpdateManager {
                 installed = pm.getPackageInfo(activity.getPackageName(), PackageManager.GET_SIGNATURES);
                 candidate = pm.getPackageArchiveInfo(apkFile.getAbsolutePath(), PackageManager.GET_SIGNATURES);
             }
-            if (candidate == null || !activity.getPackageName().equals(candidate.packageName)) return false;
-            return signingSet(installed).equals(signingSet(candidate));
-        } catch (Exception error) {
-            return false;
-        }
+            return candidate != null && activity.getPackageName().equals(candidate.packageName)
+                    && signingSet(installed).equals(signingSet(candidate));
+        } catch (Exception error) { return false; }
     }
 
     private Set<String> signingSet(PackageInfo info) {
-        Signature[] signatures;
-        if (Build.VERSION.SDK_INT >= 28 && info.signingInfo != null) {
-            signatures = info.signingInfo.getApkContentsSigners();
-        } else {
-            signatures = info.signatures;
-        }
+        Signature[] signatures = Build.VERSION.SDK_INT >= 28 && info.signingInfo != null
+                ? info.signingInfo.getApkContentsSigners() : info.signatures;
         Set<String> result = new HashSet<>();
         if (signatures != null) for (Signature signature : signatures) result.add(signature.toCharsString());
         return result;
@@ -216,8 +201,7 @@ final class MininUpdateManager {
                         Uri.parse("package:" + activity.getPackageName())));
                 return;
             }
-            Uri uri = FileProvider.getUriForFile(activity,
-                    activity.getPackageName() + ".fileprovider", apkFile);
+            Uri uri = FileProvider.getUriForFile(activity, activity.getPackageName() + ".fileprovider", apkFile);
             Intent install = new Intent(Intent.ACTION_VIEW);
             install.setDataAndType(uri, "application/vnd.android.package-archive");
             install.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
