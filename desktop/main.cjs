@@ -9,10 +9,10 @@ const TRUSTED_AUTH_HOSTS = new Set(['accounts.google.com','github.com','login.mi
 const OAUTH_PROVIDERS = new Set(['google','facebook','apple','microsoft','github'])
 let mainWindow
 let pendingOAuthUrl = null
-let updatePromptOpen = false
+let desktopUpdateCheckTimer = null
 app.setName('Visionary Nexus')
 app.setAppUserModelId('com.visionarynexus.app')
-autoUpdater.autoDownload = false
+autoUpdater.autoDownload = true
 autoUpdater.autoInstallOnAppQuit = true
 autoUpdater.allowPrerelease = false
 function isHttpUrl(value) {
@@ -54,31 +54,14 @@ function configurePermissions() {
   session.defaultSession.setPermissionCheckHandler((_webContents, permission) => ['media','notifications'].includes(permission))
 }
 async function checkForDesktopUpdates() {
-  if (!app.isPackaged || updatePromptOpen) return
+  if (!app.isPackaged) return
   try { await autoUpdater.checkForUpdates() }
   catch (error) { console.error('[updater] Update check failed:', error) }
 }
 function configureAutoUpdates() {
   if (!app.isPackaged) return
-  autoUpdater.on('update-available', async (info) => {
-    if (updatePromptOpen) return
-    updatePromptOpen = true
-    const result = await dialog.showMessageBox(mainWindow, {
-      type: 'info',
-      title: 'Visionary Nexus update available',
-      message: 'Version ' + info.version + ' is ready to download.',
-      detail: 'The update downloads in the background. Your account and saved conversations are not removed.',
-      buttons: ['Download update', 'Later'],
-      defaultId: 0,
-      cancelId: 1
-    })
-    updatePromptOpen = false
-    if (result.response === 0) {
-      try { await autoUpdater.downloadUpdate() }
-      catch (error) {
-        await dialog.showMessageBox(mainWindow, { type: 'error', title: 'Update download failed', message: 'Visionary Nexus could not download the update.', detail: error.message, buttons: ['OK'] })
-      }
-    }
+  autoUpdater.on('update-available', (info) => {
+    console.log('[updater] Version ' + info.version + ' found; downloading automatically.')
   })
   autoUpdater.on('update-not-available', () => console.log('[updater] Visionary Nexus is up to date.'))
   autoUpdater.on('download-progress', (progress) => {
@@ -100,6 +83,8 @@ function configureAutoUpdates() {
     if (result.response === 0) autoUpdater.quitAndInstall()
   })
   autoUpdater.on('error', (error) => console.error('[updater] Update error:', error))
+  setTimeout(checkForDesktopUpdates, 15000)
+  desktopUpdateCheckTimer = setInterval(checkForDesktopUpdates, 6 * 60 * 60 * 1000)
 }
 async function createWindow() {
   mainWindow = new BrowserWindow({
@@ -145,7 +130,10 @@ if (!app.requestSingleInstanceLock()) {
     const link = process.argv.find(value => value.startsWith(OAUTH_SCHEME + '://'))
     if (link) handleOAuthDeepLink(link)
     await createWindow()
-    setTimeout(checkForDesktopUpdates, 12000)
+  })
+  app.on('before-quit', () => {
+    if (desktopUpdateCheckTimer) clearInterval(desktopUpdateCheckTimer)
+    desktopUpdateCheckTimer = null
   })
   app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow() })
   app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit() })
