@@ -1,0 +1,85 @@
+/* Minin visual identity: emerald accents on the existing premium dark UI. */
+:root {
+  --minin-accent: #35e58a;
+  --minin-accent-bright: #72f0ad;
+  --minin-accent-soft: rgba(53, 229, 138, 0.14);
+  --minin-accent-line: rgba(53, 229, 138, 0.34);
+}
+
+.minin-wordmark {
+  color: var(--minin-accent-bright) !important;
+  font-family: 'Orbitron', sans-serif !important;
+  font-size: 17px !important;
+  font-weight: 800 !important;
+  letter-spacing: 3.2px !important;
+  line-height: 1.15;
+  text-shadow: 0 0 14px rgba(53, 229, 138, 0.38);
+}
+
+.minin-subbrand {
+  color: rgba(210, 255, 229, 0.58) !important;
+  font-size: 8px !important;
+  font-weight: 600 !important;
+  letter-spacing: 1.7px !important;
+}
+
+.brand-avatar {
+  color: var(--minin-accent-bright) !important;
+  background: linear-gradient(145deg, rgba(53, 229, 138, 0.25), #101a14 72%) !important;
+  border: 1px solid var(--minin-accent-line) !important;
+  box-shadow: 0 0 22px rgba(53, 229, 138, 0.12), inset 0 1px rgba(255,255,255,.12);
+}
+
+.sidebar nav button.active {
+  color: #f5fff8 !important;
+  border-color: var(--minin-accent-line) !important;
+  background: linear-gradient(110deg, rgba(53,229,138,.18), rgba(18,32,24,.82) 68%, rgba(12,16,13,.96)) !important;
+  box-shadow: inset 3px 0 0 var(--minin-accent), 0 8px 26px rgba(0,0,0,.48), 0 0 22px rgba(53,229,138,.08) !important;
+}
+
+.sidebar nav button.active > span,
+.sidebar nav button.active svg,
+.sidebar nav button.active .text-cyan-400 {
+  color: var(--minin-accent-bright) !important;
+}
+
+.sidebar nav button.active > div {
+  background: var(--minin-accent) !important;
+  box-shadow: 0 0 10px rgba(53,229,138,.8) !important;
+}
+
+.sidebar nav button:hover {
+  border-color: rgba(53,229,138,.18);
+  background: rgba(53,229,138,.055);
+}
+
+.sidebar-trust-mark {
+  color: var(--minin-accent-bright) !important;
+  border-color: var(--minin-accent-line) !important;
+  text-shadow: 0 0 10px rgba(53,229,138,.45);
+}
+
+.online i,
+.status i,
+.activity-live i {
+  background: var(--minin-accent) !important;
+  box-shadow: 0 0 9px rgba(53,229,138,.65) !important;
+}
+
+button:focus-visible,
+a:focus-visible {
+  outline: 2px solid rgba(53,229,138,.72) !important;
+  outline-offset: 3px;
+}
+
+input:not([type="range"]):not([type="checkbox"]):not([type="radio"]):focus,
+textarea:focus,
+select:focus {
+  border-color: rgba(53,229,138,.72) !important;
+  box-shadow: 0 0 0 1px rgba(53,229,138,.16), 0 0 16px rgba(53,229,138,.07) !important;
+}
+
+@media (max-width: 767px) {
+  .minin-wordmark { font-size: 15px !important; }
+  .minin-subbrand { font-size: 7px !important; letter-spacing: 1.3px !important; }
+}
