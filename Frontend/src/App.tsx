@@ -357,7 +357,7 @@ export default function App() {
             <p className="page-description">Personal intelligence - Smart glasses interface</p>
           </div>
           <div className="system-controls">
-            <span className="online"><i />{status.backend ? 'System connected' : 'Backend unavailable'}</span>
+            <span className="online"><i />{status.backend ? 'System connected' : 'Services unavailable'}</span>
             <span className="divider" />
             <span className="clock">{new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: false })}</span>
             <button className="round-button" type="button" aria-label="Notifications" onClick={() => setActiveTab('notifications')}><BellIcon /></button>
