@@ -1,0 +1,471 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Minin</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'accent': '#2563EB',
+        'light-primary': '#004AC6',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#2563EB',
+        'light-on-primary-container': '#EEEFFF',
+        'light-secondary': '#495C95',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#ACBFFF',
+        'light-on-secondary-container': '#394C84',
+        'light-tertiary': '#943700',
+        'light-on-tertiary': '#FFFFFF',
+        'light-tertiary-container': '#BC4800',
+        'light-on-tertiary-container': '#FFEDE6',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FFDAD6',
+        'light-on-error-container': '#93000A',
+        'light-background': '#FFFFFF',
+        'light-on-background': '#191B23',
+        'light-surface': '#FAF8FF',
+        'light-surface-dim': '#D9D9E5',
+        'light-surface-bright': '#FFFFFF',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#F3F3FE',
+        'light-surface-container': '#EDEDF9',
+        'light-surface-container-high': '#E7E7F3',
+        'light-surface-container-highest': '#E1E2ED',
+        'light-on-surface': '#191B23',
+        'light-surface-variant': '#DFE1F4',
+        'light-on-surface-variant': '#434655',
+        'light-outline': '#737686',
+        'light-outline-variant': '#C3C6D7',
+        'light-inverse-surface': '#2E3039',
+        'light-inverse-on-surface': '#F0F0FB',
+        'light-inverse-primary': '#B4C5FF',
+        'dark-primary': '#B4C5FF',
+        'dark-on-primary': '#002A78',
+        'dark-primary-container': '#2563EB',
+        'dark-on-primary-container': '#EEEFFF',
+        'dark-secondary': '#B4C5FF',
+        'dark-on-secondary': '#182D63',
+        'dark-secondary-container': '#33467E',
+        'dark-on-secondary-container': '#A4B6F5',
+        'dark-tertiary': '#FFB596',
+        'dark-on-tertiary': '#581E00',
+        'dark-tertiary-container': '#BC4800',
+        'dark-on-tertiary-container': '#FFEDE6',
+        'dark-error': '#FFB4AB',
+        'dark-on-error': '#690005',
+        'dark-error-container': '#93000A',
+        'dark-on-error-container': '#FFDAD6',
+        'dark-background': '#11131B',
+        'dark-on-background': '#E1E2ED',
+        'dark-surface': '#11131B',
+        'dark-surface-dim': '#11131B',
+        'dark-surface-bright': '#373942',
+        'dark-surface-container-lowest': '#0C0E16',
+        'dark-surface-container-low': '#191B23',
+        'dark-surface-container': '#1D1F27',
+        'dark-surface-container-high': '#282A32',
+        'dark-surface-container-highest': '#32343D',
+        'dark-on-surface': '#E1E2ED',
+        'dark-surface-variant': '#434655',
+        'dark-on-surface-variant': '#C3C6D7',
+        'dark-outline': '#8D90A0',
+        'dark-outline-variant': '#434655',
+        'dark-inverse-surface': '#E1E2ED',
+        'dark-inverse-on-surface': '#2E3039',
+        'dark-inverse-primary': '#0053DB',
+      },
+      borderRadius: {
+        'sm': '4px',
+        'DEFAULT': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '48px',
+        'page-margin': '24px',
+      },
+      fontFamily: {
+        'display': ['"Wix Madefor Display"', 'sans-serif'],
+        'headline': ['"Wix Madefor Display"', 'sans-serif'],
+        'title': ['"Instrument Sans"', 'sans-serif'],
+        'body': ['"Instrument Sans"', 'sans-serif'],
+        'label': ['"Instrument Sans"', 'sans-serif'],
+        'mono': ['"Spline Sans Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['44px', { lineHeight: '50px', letterSpacing: '-0.8px', fontWeight: '600' }],
+        'display-lg-mobile': ['32px', { lineHeight: '38px', letterSpacing: '-0.5px', fontWeight: '600' }],
+        'headline-lg': ['28px', { lineHeight: '34px', letterSpacing: '-0.4px', fontWeight: '600' }],
+        'headline-md': ['22px', { lineHeight: '28px', letterSpacing: '-0.2px', fontWeight: '500' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '500' }],
+        'mono-sm': ['11px', { lineHeight: '16px', letterSpacing: '0.6px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '150ms',
+        'surface-enter': '450ms',
+        'resonance-pulse': '1400ms',
+        'wordmark-reveal': '850ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'resonance-pulse': '120ms',
+        'wordmark-reveal': '280ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-enter': 'cubic-bezier(0.16, 1, 0.3, 1)',
+        'resonance-pulse': 'cubic-bezier(0.22, 1, 0.36, 1)',
+        'wordmark-reveal': 'cubic-bezier(0.16, 1, 0.3, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&amp;family=Spline+Sans+Mono:wght@500&amp;family=Wix+Madefor+Display:wght@500;600&amp;family=Yellowtail&amp;display=swap" rel="stylesheet">
+  <style>
+    .surface-pine-slate {
+      background-color: #0F1916;
+      background-image:
+        radial-gradient(circle at 50% 48%, rgba(110, 231, 183, 0.11) 0%, rgba(15, 25, 22, 0.96) 52%, #0B1411 100%);
+      color: #ECFDF5;
+    }
+
+    .studio-grid-bg {
+      background-image:
+        linear-gradient(to right, rgba(167, 243, 208, 0.03) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(167, 243, 208, 0.03) 1px, transparent 1px);
+      background-size: 64px 64px;
+      mask-image: radial-gradient(circle at 50% 50%, rgba(0, 0, 0, 0.85) 0%, transparent 72%);
+      -webkit-mask-image: radial-gradient(circle at 50% 50%, rgba(0, 0, 0, 0.85) 0%, transparent 72%);
+    }
+
+    .stage-perspective {
+      perspective: 1200px;
+    }
+
+    .minin-script-hero {
+      font-family: 'Yellowtail', cursive;
+      font-size: 184px;
+      line-height: 1.18;
+      color: #ECFDF5;
+      text-shadow:
+        0 10px 44px rgba(110, 231, 183, 0.28),
+        0 2px 14px rgba(0, 0, 0, 0.55);
+    }
+
+    .resonance-ring {
+      border: 1px solid rgba(110, 231, 183, 0.16);
+      box-shadow: 0 0 32px rgba(110, 231, 183, 0.05) inset;
+    }
+
+    .voice-bar {
+      background: linear-gradient(180deg, #ECFDF5 0%, #6EE7B7 65%, rgba(110, 231, 183, 0.35) 100%);
+      box-shadow: 0 0 12px rgba(110, 231, 183, 0.38);
+    }
+
+    .mint-hairline {
+      background: linear-gradient(90deg, transparent 0%, rgba(110, 231, 183, 0.25) 20%, #ECFDF5 50%, rgba(110, 231, 183, 0.25) 80%, transparent 100%);
+      box-shadow: 0 0 18px rgba(110, 231, 183, 0.45);
+    }
+
+    .telemetry-pill {
+      background-color: rgba(22, 38, 33, 0.72);
+      border-color: rgba(46, 75, 65, 0.85);
+      color: #A7F3D0;
+    }
+
+    .text-mint-muted { color: #A7F3D0; }
+    .text-mint-link { color: #6EE7B7; }
+    .dot-mint { background-color: #6EE7B7; }
+
+    /* Phase 1: Precision acoustic pulse rings */
+    @keyframes ring-expand {
+      0% { opacity: 0.45; transform: scale(0.84); }
+      35% { opacity: 0.9; }
+      100% { opacity: 0; transform: scale(1.38); }
+    }
+
+    /* Phase 2: Netflix-style self-writing calligraphy stroke reveal + mint ink splash */
+    @keyframes write-stroke-m {
+      0% { stroke-dashoffset: 520; }
+      100% { stroke-dashoffset: 0; }
+    }
+
+    @keyframes write-stroke-inin {
+      0% { stroke-dashoffset: 960; }
+      100% { stroke-dashoffset: 0; }
+    }
+
+    @keyframes write-dot {
+      0% { opacity: 0; transform: scale(0.2); }
+      65% { opacity: 1; transform: scale(1.25); }
+      100% { opacity: 1; transform: scale(1); }
+    }
+
+    @keyframes ink-splash-burst {
+      0% { opacity: 0; transform: scale(0.15); }
+      28% { opacity: 0.95; transform: scale(1.08); }
+      100% { opacity: 0; transform: scale(1.75); }
+    }
+
+    @keyframes splash-drop-tl {
+      0% { opacity: 0; transform: translate(0, 0) scale(0.3); }
+      35% { opacity: 1; transform: translate(-22px, -26px) scale(1.1); }
+      100% { opacity: 0; transform: translate(-44px, -48px) scale(0.4); }
+    }
+
+    @keyframes splash-drop-tr {
+      0% { opacity: 0; transform: translate(0, 0) scale(0.3); }
+      35% { opacity: 1; transform: translate(24px, -24px) scale(1.1); }
+      100% { opacity: 0; transform: translate(48px, -44px) scale(0.4); }
+    }
+
+    @keyframes splash-drop-bl {
+      0% { opacity: 0; transform: translate(0, 0) scale(0.3); }
+      35% { opacity: 1; transform: translate(-24px, 22px) scale(1); }
+      100% { opacity: 0; transform: translate(-46px, 42px) scale(0.35); }
+    }
+
+    @keyframes splash-drop-br {
+      0% { opacity: 0; transform: translate(0, 0) scale(0.3); }
+      35% { opacity: 1; transform: translate(26px, 20px) scale(1.05); }
+      100% { opacity: 0; transform: translate(50px, 38px) scale(0.35); }
+    }
+
+    @keyframes mask-full-settle {
+      0% { opacity: 0; }
+      100% { opacity: 1; }
+    }
+
+    @keyframes wordmark-glow-settle {
+      0% { filter: drop-shadow(0 0 8px rgba(110, 231, 183, 0.15)); }
+      65% { filter: drop-shadow(0 0 32px rgba(110, 231, 183, 0.6)); }
+      100% { filter: drop-shadow(0 8px 34px rgba(110, 231, 183, 0.3)); }
+    }
+
+    @keyframes hairline-draw {
+      0% { opacity: 0; transform: scaleX(0.2); }
+      55% { opacity: 1; transform: scaleX(1); }
+      100% { opacity: 0.85; transform: scaleX(0.92); }
+    }
+
+    /* Phase 3: ElevenLabs-style 11-band harmonic equalizer */
+    @keyframes harmonic-wave {
+      0%, 100% { transform: scaleY(0.32); opacity: 0.55; }
+      50% { transform: scaleY(1); opacity: 1; }
+    }
+
+    @keyframes stage-fade-up {
+      0% { opacity: 0; transform: translateY(8px); }
+      100% { opacity: 1; transform: translateY(0); }
+    }
+
+    .is-playing .anim-ring-1 { animation: ring-expand 3200ms cubic-bezier(0.16, 1, 0.3, 1) 0ms infinite; }
+    .is-playing .anim-ring-2 { animation: ring-expand 3200ms cubic-bezier(0.16, 1, 0.3, 1) 1100ms infinite; }
+
+    .write-path-m {
+      stroke-dasharray: 560;
+      stroke-dashoffset: 560;
+    }
+    .write-path-inin {
+      stroke-dasharray: 1020;
+      stroke-dashoffset: 1020;
+    }
+
+    .is-playing .write-path-m {
+      animation: write-stroke-m 780ms cubic-bezier(0.37, 0, 0.63, 1) 60ms forwards;
+    }
+    .is-playing .write-path-inin {
+      animation: write-stroke-inin 1150ms cubic-bezier(0.37, 0, 0.63, 1) 760ms forwards;
+    }
+    .is-playing .anim-dot-1 {
+      animation: write-dot 320ms cubic-bezier(0.22, 1, 0.36, 1) 1050ms both;
+    }
+    .is-playing .anim-dot-2 {
+      animation: write-dot 320ms cubic-bezier(0.22, 1, 0.36, 1) 1520ms both;
+    }
+    .is-playing .anim-mask-settle {
+      animation: mask-full-settle 350ms ease-out 1750ms forwards;
+    }
+    .is-playing .anim-wordmark-glow {
+      animation: wordmark-glow-settle 2000ms cubic-bezier(0.16, 1, 0.3, 1) 120ms both;
+    }
+
+    .is-playing .anim-splash-1 { animation: ink-splash-burst 950ms cubic-bezier(0.16, 1, 0.3, 1) 240ms both; }
+    .is-playing .anim-splash-2 { animation: ink-splash-burst 950ms cubic-bezier(0.16, 1, 0.3, 1) 920ms both; }
+    .is-playing .anim-splash-3 { animation: ink-splash-burst 950ms cubic-bezier(0.16, 1, 0.3, 1) 1480ms both; }
+
+    .is-playing .anim-drop-1 { animation: splash-drop-tl 850ms cubic-bezier(0.16, 1, 0.3, 1) 260ms both; }
+    .is-playing .anim-drop-2 { animation: splash-drop-bl 850ms cubic-bezier(0.16, 1, 0.3, 1) 420ms both; }
+    .is-playing .anim-drop-3 { animation: splash-drop-tr 850ms cubic-bezier(0.16, 1, 0.3, 1) 940ms both; }
+    .is-playing .anim-drop-4 { animation: splash-drop-br 850ms cubic-bezier(0.16, 1, 0.3, 1) 1180ms both; }
+    .is-playing .anim-drop-5 { animation: splash-drop-tr 850ms cubic-bezier(0.16, 1, 0.3, 1) 1500ms both; }
+    .is-playing .anim-drop-6 { animation: splash-drop-br 850ms cubic-bezier(0.16, 1, 0.3, 1) 1620ms both; }
+
+    .is-playing .anim-hairline { animation: hairline-draw 950ms cubic-bezier(0.16, 1, 0.3, 1) 1200ms both; }
+    .is-playing .anim-voice-row { animation: stage-fade-up 650ms cubic-bezier(0.16, 1, 0.3, 1) 1350ms both; }
+    .is-playing .anim-status-pill { animation: stage-fade-up 650ms cubic-bezier(0.16, 1, 0.3, 1) 1500ms both; }
+
+    .is-playing .anim-vb-1  { animation: harmonic-wave 1150ms ease-in-out 1400ms infinite; }
+    .is-playing .anim-vb-2  { animation: harmonic-wave 980ms ease-in-out 1480ms infinite; }
+    .is-playing .anim-vb-3  { animation: harmonic-wave 1080ms ease-in-out 1560ms infinite; }
+    .is-playing .anim-vb-4  { animation: harmonic-wave 920ms ease-in-out 1640ms infinite; }
+    .is-playing .anim-vb-5  { animation: harmonic-wave 1040ms ease-in-out 1720ms infinite; }
+    .is-playing .anim-vb-6  { animation: harmonic-wave 880ms ease-in-out 1800ms infinite; }
+    .is-playing .anim-vb-7  { animation: harmonic-wave 1040ms ease-in-out 1720ms infinite; }
+    .is-playing .anim-vb-8  { animation: harmonic-wave 920ms ease-in-out 1640ms infinite; }
+    .is-playing .anim-vb-9  { animation: harmonic-wave 1080ms ease-in-out 1560ms infinite; }
+    .is-playing .anim-vb-10 { animation: harmonic-wave 980ms ease-in-out 1480ms infinite; }
+    .is-playing .anim-vb-11 { animation: harmonic-wave 1150ms ease-in-out 1400ms infinite; }
+
+    @media (prefers-reduced-motion: reduce) {
+      .is-playing * { animation: none !important; }
+      .write-path-m, .write-path-inin { stroke-dashoffset: 0 !important; }
+      .anim-dot-1, .anim-dot-2, .anim-mask-settle, .anim-voice-row, .anim-status-pill, .anim-hairline { opacity: 1 !important; }
+    }
+  </style>
+</head>
+<body class="surface-pine-slate font-body antialiased">
+
+  <main id="sage-split-stage" tabindex="0" aria-label="Minin startup animation, click to replay" class="is-playing stage-perspective min-h-screen min-h-[100svh] w-full flex flex-col justify-between px-gutter-xl py-gutter-lg cursor-pointer select-none overflow-hidden relative focus-visible:outline-none" data-stitch-vh="min-h-[1024px]===min-h-screen">
+    <!-- Subtle Architectural Grid -->
+    <div aria-hidden="true" class="studio-grid-bg absolute inset-0 pointer-events-none"></div>
+
+    <!-- Acoustic Resonance Rings -->
+    <div aria-hidden="true" class="absolute inset-0 flex items-center justify-center pointer-events-none">
+      <div class="anim-ring-1 resonance-ring w-96 h-96 rounded-full opacity-0"></div>
+      <div class="anim-ring-2 resonance-ring absolute w-96 h-96 rounded-full opacity-0"></div>
+    </div>
+
+    <!-- Top Studio Telemetry -->
+    <header class="relative z-10 w-full max-w-6xl mx-auto flex items-center justify-between">
+      <span class="font-mono text-mono-sm text-mint-muted tracking-widest uppercase tabular-nums" data-design-text-token="mono-sm">
+        MININ OS 2.4
+      </span>
+      <span class="font-mono text-mono-sm text-mint-muted tracking-widest uppercase tabular-nums" data-design-text-token="mono-sm">
+        48 KHZ · 12 MS
+      </span>
+    </header>
+
+    <!-- Centered Self-Writing Minin Wordmark + Mint Ink Splash Reveal -->
+    <section class="relative z-10 flex flex-col items-center justify-center gap-gutter-lg my-auto">
+      <div class="anim-wordmark-glow w-full max-w-2xl px-gutter-md" aria-label="Minin">
+        <svg viewBox="0 0 640 230" class="w-full h-auto overflow-visible" role="img" aria-label="Minin">
+          <defs>
+            <radialGradient id="mint-splash-grad" cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stop-color="#ECFDF5" stop-opacity="0.7"></stop>
+              <stop offset="45%" stop-color="#6EE7B7" stop-opacity="0.4"></stop>
+              <stop offset="100%" stop-color="#6EE7B7" stop-opacity="0"></stop>
+            </radialGradient>
+
+            <!-- Calligraphy stroke mask that writes M, then i-n-i-n, then dots the i's -->
+            <mask id="minin-write-mask">
+              <rect x="0" y="0" width="640" height="230" fill="black"></rect>
+              <!-- Stroke 1: Capital M -->
+              <path class="write-path-m" d="M 76 184 L 138 52 L 146 168 L 210 52 L 208 178" fill="none" stroke="white" stroke-width="96" stroke-linecap="round" stroke-linejoin="round"></path>
+              <!-- Stroke 2: Continuous cursive "inin" -->
+              <path class="write-path-inin" d="M 225 148 Q 252 110 264 162 Q 282 174 304 128 Q 318 118 320 164 Q 332 116 364 126 Q 374 148 378 164 Q 402 122 418 162 Q 440 120 456 164 Q 478 118 504 126 Q 518 148 524 164 Q 546 156 572 142" fill="none" stroke="white" stroke-width="92" stroke-linecap="round" stroke-linejoin="round"></path>
+              <!-- Stroke 3 & 4: Dots on the two i's -->
+              <circle class="anim-dot-1" cx="270" cy="84" r="28" fill="white" style="transform-box: fill-box; transform-origin: center;"></circle>
+              <circle class="anim-dot-2" cx="424" cy="84" r="28" fill="white" style="transform-box: fill-box; transform-origin: center;"></circle>
+              <!-- Final full-width settle so 100% of the wordmark is pure solid white -->
+              <rect class="anim-mask-settle" x="0" y="0" width="640" height="230" fill="white" opacity="0"></rect>
+            </mask>
+          </defs>
+
+          <!-- Mint ink splash blooms & droplets bursting as the name is revealed -->
+          <g aria-hidden="true">
+            <circle class="anim-splash-1" cx="155" cy="118" r="88" fill="url(#mint-splash-grad)" opacity="0" style="transform-box: fill-box; transform-origin: center;"></circle>
+            <circle class="anim-splash-2" cx="335" cy="128" r="82" fill="url(#mint-splash-grad)" opacity="0" style="transform-box: fill-box; transform-origin: center;"></circle>
+            <circle class="anim-splash-3" cx="485" cy="126" r="84" fill="url(#mint-splash-grad)" opacity="0" style="transform-box: fill-box; transform-origin: center;"></circle>
+
+            <!-- Ink splash droplets flying off the strokes -->
+            <circle class="anim-drop-1" cx="132" cy="72" r="5" fill="#6EE7B7" opacity="0" style="transform-box: fill-box; transform-origin: center;"></circle>
+            <circle class="anim-drop-2" cx="184" cy="164" r="4" fill="#A7F3D0" opacity="0" style="transform-box: fill-box; transform-origin: center;"></circle>
+            <circle class="anim-drop-3" cx="288" cy="96" r="4.5" fill="#FFFFFF" opacity="0" style="transform-box: fill-box; transform-origin: center;"></circle>
+            <circle class="anim-drop-4" cx="386" cy="158" r="4" fill="#6EE7B7" opacity="0" style="transform-box: fill-box; transform-origin: center;"></circle>
+            <circle class="anim-drop-5" cx="448" cy="92" r="4.5" fill="#A7F3D0" opacity="0" style="transform-box: fill-box; transform-origin: center;"></circle>
+            <circle class="anim-drop-6" cx="536" cy="152" r="5" fill="#FFFFFF" opacity="0" style="transform-box: fill-box; transform-origin: center;"></circle>
+          </g>
+
+          <!-- Self-writing pure white Minin wordmark (hidden until written & splashed in) -->
+          <text x="320" y="168" text-anchor="middle" font-family="&#39;Yellowtail&#39;, cursive" font-size="184" fill="#FFFFFF" mask="url(#minin-write-mask)">Minin</text>
+        </svg>
+      </div>
+
+      <!-- Precision Acoustic Hairline -->
+      <div aria-hidden="true" class="anim-hairline mint-hairline h-px w-80 rounded-full"></div>
+
+      <!-- 11-Band Harmonic Equalizer (ElevenLabs-inspired symmetric bell curve) -->
+      <div aria-hidden="true" class="anim-voice-row flex items-center justify-center gap-gutter-sm h-10">
+        <span class="anim-vb-1  voice-bar w-0.5 h-3 rounded-full origin-center"></span>
+        <span class="anim-vb-2  voice-bar w-0.5 h-5 rounded-full origin-center"></span>
+        <span class="anim-vb-3  voice-bar w-0.5 h-7 rounded-full origin-center"></span>
+        <span class="anim-vb-4  voice-bar w-0.5 h-8 rounded-full origin-center"></span>
+        <span class="anim-vb-5  voice-bar w-0.5 h-9 rounded-full origin-center"></span>
+        <span class="anim-vb-6  voice-bar w-1   h-10 rounded-full origin-center"></span>
+        <span class="anim-vb-7  voice-bar w-0.5 h-9 rounded-full origin-center"></span>
+        <span class="anim-vb-8  voice-bar w-0.5 h-8 rounded-full origin-center"></span>
+        <span class="anim-vb-9  voice-bar w-0.5 h-7 rounded-full origin-center"></span>
+        <span class="anim-vb-10 voice-bar w-0.5 h-5 rounded-full origin-center"></span>
+        <span class="anim-vb-11 voice-bar w-0.5 h-3 rounded-full origin-center"></span>
+      </div>
+
+      <!-- Voice Engine Ready Pill -->
+      <div class="anim-status-pill inline-flex items-center gap-gutter-sm px-gutter-md py-gutter-xs rounded-full border telemetry-pill">
+        <span class="dot-mint w-2 h-2 rounded-full" aria-hidden="true"></span>
+        <span class="font-mono text-mono-sm uppercase tracking-wider" data-design-text-token="mono-sm">
+          Voice Engine Ready
+        </span>
+      </div>
+    </section>
+
+    <!-- Bottom Subtle Replay Hint -->
+    <footer class="relative z-10 w-full max-w-6xl mx-auto flex items-center justify-center">
+      <span class="font-mono text-mono-sm text-mint-muted opacity-70 uppercase tracking-widest" data-design-text-token="mono-sm">
+        Click anywhere to replay
+      </span>
+    </footer>
+
+  </main>
+
+  <script>
+    (function () {
+      var stage = document.getElementById('sage-split-stage');
+      if (!stage) return;
+      function replay() {
+        stage.classList.remove('is-playing');
+        void stage.offsetWidth;
+        stage.classList.add('is-playing');
+      }
+      stage.addEventListener('click', replay);
+      stage.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          replay();
+        }
+      });
+    })();
+  </script>
+
+
+</body></html>
