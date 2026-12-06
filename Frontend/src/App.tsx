@@ -525,7 +525,7 @@ export default function App() {
           <button className="back-button" type="button" onClick={() => setShowLanding(true)}>
             <span aria-hidden="true">←</span><span>Back to Minin</span>
           </button>
-          <a href="/download" className="download-link">
+          <a href="https://minin-downloads.vercel.app" className="download-link" target="_blank" rel="noopener noreferrer">
             <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
               <path d="M12 3v12m0 0 4-4m-4 4-4-4M4 17v3h16v-3" strokeLinecap="round" strokeLinejoin="round" />
             </svg>
