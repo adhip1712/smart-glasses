@@ -741,7 +741,7 @@ export default function Settings({ onSignOut }: { onSignOut?: () => void } = {})
               const started = speakText('This is a Visionary Nexus voice test. Your selected voice is active.', { force: true, onError: error => setVoiceTestStatus('Speech error: ' + error), onStart: () => setVoiceTestStatus('Speaking…') })
               if (!started) setVoiceTestStatus('Voice responses are disabled or unavailable.')
               else setVoiceTestStatus('Test requested. Check your speakers.')
-            }} className="rounded-lg border border-cyan-400/30 bg-cyan-400/10 px-3 py-2 text-xs text-cyan-100 hover:bg-cyan-400/20">Test</button>
+            }} className="rounded-lg border border-cyan-400/30 bg-cyan-400/10 px-3 py-2 text-xs text-cyan-100 hover:bg-cyan-400/20">Test voice</button>
           </div>
           {voiceTestStatus && <p className="text-[10px] text-white/50" role="status">{voiceTestStatus}</p>}
         </SettingRow>
@@ -754,19 +754,6 @@ export default function Settings({ onSignOut }: { onSignOut?: () => void } = {})
           />
         </SettingRow>
 
-      </Section>
-
-      {/* =========================
-          NETWORK & BACKEND
-      ========================= */}
-
-      <Section title="Network & Backend API">
-        <SettingRow label="Backend endpoint" description="Resolved automatically from this deployment">
-          <span className="font-mono text-xs text-cyan-300">Automatic</span>
-        </SettingRow>
-        <p className="font-mono text-[10px] leading-relaxed text-white/40">
-          Visionary Nexus uses its configured API endpoint automatically. No fixed LAN IP or Wi-Fi name is stored in this page. Device Wi-Fi is configured during device provisioning.
-        </p>
       </Section>
 
       {/* =========================
