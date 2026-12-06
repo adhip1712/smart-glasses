@@ -49,6 +49,28 @@ function isTrustedAppNavigation(value) {
   }
 }
 
+function openOAuthInSystemBrowser(value) {
+  try {
+    const url = new URL(value)
+    const parts = url.pathname.split('/')
+    const provider = parts[4]
+    const providers = new Set(['google', 'facebook', 'apple', 'microsoft', 'github'])
+    if (url.origin !== API_ORIGIN || parts.length !== 6 ||
+        parts[1] !== 'api' || parts[2] !== 'auth' || parts[3] !== 'oauth' ||
+        parts[5] !== 'start' || !providers.has(provider)) return false
+
+    // Use the user's normal browser so Google security checks and 2-step
+    // verification are handled outside the embedded Electron window.
+    url.searchParams.set('frontend_origin', APP_PROTOCOL + '://auth')
+    shell.openExternal(url.toString()).catch(error => {
+      writeMainLog('Could not open system browser for OAuth: ' + error.message)
+    })
+    return true
+  } catch {
+    return false
+  }
+}
+
 function deliverAuthCallback(rawUrl) {
   try {
     const callback = new URL(rawUrl)
@@ -353,6 +375,7 @@ async function createWindow() {
 
   mainWindow.once('ready-to-show', () => mainWindow.show())
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
+    if (openOAuthInSystemBrowser(url)) return { action: 'deny' }
     if (isTrustedAppNavigation(url)) {
       return {
         action: 'allow',
@@ -371,6 +394,10 @@ async function createWindow() {
   })
 
   mainWindow.webContents.on('will-navigate', (event, targetUrl) => {
+    if (openOAuthInSystemBrowser(targetUrl)) {
+      event.preventDefault()
+      return
+    }
     if (isTrustedAppNavigation(targetUrl)) return
     event.preventDefault()
     if (isHttpUrl(targetUrl)) shell.openExternal(targetUrl)
