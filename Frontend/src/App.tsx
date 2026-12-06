@@ -8,7 +8,6 @@ import Navigation from './components/Navigation'
 import Notifications from './components/Notifications'
 import Device from './components/Device'
 import Settings from './components/Settings'
-import WhatsApp from './components/WhatsApp'
 import Calling from './components/Calling'
 import { apiFetch, OAUTH_API_URL, readJson } from './services/api'
 import VoiceControl from './components/VoiceControl'
@@ -138,7 +137,6 @@ export default function App() {
   const [navigationDestination, setNavigationDestination] = useState('')
   const [pendingVoiceCommand, setPendingVoiceCommand] = useState('')
   const [pendingWhatsAppDraft, setPendingWhatsAppDraft] = useState<{ recipient: string; message: string } | null>(null)
-  const consumeWhatsAppDraft = useCallback(() => setPendingWhatsAppDraft(null), [])
   const [pendingCallRequest, setPendingCallRequest] = useState<{ recipient: string; channel: 'phone' | 'whatsapp' } | null>(null)
   const consumeCallRequest = useCallback(() => setPendingCallRequest(null), [])
   const [status, setStatus] = useState<SystemStatus>({ backend: false, aiProvider: 'Checking', glassesOnline: 0, wifiLabel: 'UNKNOWN' })
@@ -739,12 +737,7 @@ export default function App() {
           {activeTab === 'nav' && <Navigation initialDestination={navigationDestination} />}
           {activeTab === 'notifications' && <Notifications />}
           {activeTab === 'calling' && (
-            <div className="space-y-8">
-              <Calling initialRequest={pendingCallRequest} onRequestConsumed={consumeCallRequest} />
-              <div className="border-t border-white/10 pt-6">
-                <WhatsApp initialDraft={pendingWhatsAppDraft} onDraftConsumed={consumeWhatsAppDraft} />
-              </div>
-            </div>
+            <Calling initialRequest={pendingCallRequest} onRequestConsumed={consumeCallRequest} />
           )}
           {activeTab === 'device' && <Device />}
           {activeTab === 'settings' && <Settings onSignOut={() => {

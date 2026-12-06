@@ -202,7 +202,7 @@ useEffect(() => {
   return (
     <section className="contacts-layout vn-figma-communications vn-figma-calling vn-contacts-reference">
       <section className="contact-list panel">
-        <div className="panel-title"><div><small>YOUR PEOPLE</small><h2>Contacts</h2></div><span>{contacts.length}</span></div>
+        <div className="panel-title contacts-heading-card"><div><small>YOUR PEOPLE</small><h2>Contacts</h2></div><span>{contacts.length}</span></div>
         <label className="search-box"><span aria-hidden="true">SEARCH</span><input value={searchQuery} onChange={event => setSearchQuery(event.target.value)} placeholder="Search people" aria-label="Search contacts" /></label>
         <div className="contact-rows">
           {visibleContacts.map(contact => (

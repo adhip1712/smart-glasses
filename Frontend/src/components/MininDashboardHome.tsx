@@ -10,7 +10,7 @@ type Props = {
 
 const shortcuts: { label: string; detail: string; tab: Tab; mark: string }[] = [
   { label: 'Ask Minin', detail: 'Start a conversation', tab: 'ai', mark: 'AI' },
-  { label: 'Call someone', detail: 'Contacts and WhatsApp', tab: 'calling', mark: 'TEL' },
+  { label: 'Contacts', detail: 'Find people and make calls', tab: 'calling', mark: 'TEL' },
   { label: 'Adjust view', detail: 'Display and device controls', tab: 'device', mark: 'CFG' },
   { label: 'Review alerts', detail: 'Notifications', tab: 'notifications', mark: '!' },
 ]
@@ -25,74 +25,34 @@ function GlassesIllustration() {
   )
 }
 
-export default function MininDashboardHome({
-  setActiveTab,
-  displayName,
-  backendOnline,
-  glassesOnline,
-  aiProvider,
-}: Props) {
+export default function MininDashboardHome({ setActiveTab, displayName }: Props) {
   const hour = new Date().getHours()
   const greeting = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening'
   const firstName = displayName.trim().split(/\s+/)[0] || displayName
-  const provider = aiProvider
 
   return (
     <>
       <section className="welcome-card">
         <div>
-          <div className="eyebrow"><span className="live-dot" /> EMS is with you</div>
+          <div className="eyebrow"><span className="live-dot" /> YOUR MININ WORKSPACE</div>
           <h2>{greeting}, {firstName}.</h2>
-          <p>{glassesOnline > 0 ? 'Your Minin device is connected and ready.' : 'Your workspace is ready. Connect your glasses whenever you are.'}</p>
+          <p>Your workspace is ready. What would you like to do?</p>
         </div>
-        <div className="glasses-visual">
-          <GlassesIllustration />
-          <span><i /> {glassesOnline > 0 ? `${glassesOnline} DEVICE${glassesOnline === 1 ? '' : 'S'} CONNECTED` : 'NO CONNECTED DEVICE'}</span>
-        </div>
+        <div className="glasses-visual"><GlassesIllustration /></div>
       </section>
 
-      <div className="metric-grid">
-        <article>
-          <span className="metric-icon" aria-hidden="true">API</span>
-          <div><small>Backend</small><strong>{backendOnline ? 'Online' : 'Offline'}</strong></div>
-          <div className="metric-status">{backendOnline ? 'Connected to your Minin services' : 'Minin services are unavailable'}</div>
-        </article>
-        <article>
-          <span className="metric-icon" aria-hidden="true">⌘</span>
-          <div><small>Connected devices</small><strong>{glassesOnline}</strong></div>
-          <div className="metric-status">{glassesOnline === 1 ? 'One device connected' : `${glassesOnline} devices connected`}</div>
-        </article>
-        <article>
-          <span className="metric-icon" aria-hidden="true">✳</span>
-          <div><small>AI provider</small><strong>{provider}</strong></div>
-          <div className="metric-status">{backendOnline ? 'Live backend status' : 'Waiting for backend connection'}</div>
-        </article>
-      </div>
-
-      <div className="dash-columns">
-        <section className="panel activity-panel">
-          <div className="panel-title">
-            <div><small>Live services</small><h3>System status</h3></div>
-          </div>
-          <div className="timeline">
-            <div><i /><span>API</span><p><b>Minin backend</b>{backendOnline ? 'Connected' : 'Unavailable'}</p></div>
-            <div><i /><span>EMS</span><p><b>AI provider</b>{provider}</p></div>
-            <div><i /><span>GLS</span><p><b>Smart glasses</b>{glassesOnline > 0 ? `${glassesOnline} connected` : 'No devices connected'}</p></div>
-          </div>
-        </section>
-        <section className="panel quick-panel">
-          <div className="panel-title"><div><small>Shortcuts</small><h3>Quick actions</h3></div></div>
-          <div className="quick-grid">
-            {shortcuts.map((item) => (
-              <button onClick={() => setActiveTab(item.tab)} key={item.tab}>
-                <span className="icon quick-action-icon" aria-hidden="true">{item.mark}</span>
-                <span>{item.label}</span>
-                <small>{item.detail}</small>
-              </button>
-            ))}
-          </div>
-        </section>
-      </div>
+      <section className="panel quick-panel">
+        <div className="panel-title"><div><small>Shortcuts</small><h3>Quick actions</h3></div></div>
+        <div className="quick-grid">
+          {shortcuts.map((item) => (
+            <button onClick={() => setActiveTab(item.tab)} key={item.tab}>
+              <span className="icon quick-action-icon" aria-hidden="true">{item.mark}</span>
+              <span>{item.label}</span>
+              <small>{item.detail}</small>
+            </button>
+          ))}
+        </div>
+      </section>
     </>
   )
 }
