@@ -1,4 +1,4 @@
-﻿@import url("https://fonts.googleapis.com/css2?family=Yellowtail&family=DM+Mono:wght@300;400;500&family=Manrope:wght@400;500;600;700&display=swap");
+@import url("https://fonts.googleapis.com/css2?family=Yellowtail&family=DM+Mono:wght@300;400;500&family=Manrope:wght@400;500;600;700&display=swap");
 
 :root {
   --ink: #050c09;
@@ -1515,3 +1515,170 @@ body, .ems-shell, .dashboard-stage, .dashboard-content, .vn-content {
   width: 100% !important;
   min-width: 0 !important;
 }
+
+/* Minin UX cleanup: no diagnostic panels, one-column settings, transparent fields. */
+.vn-ai-reference > .vn-ai-main {
+  background: #0a1b12 !important;
+  border: 1px solid rgba(122,202,160,.16) !important;
+  color: #d8f0e1 !important;
+}
+.vn-ai-reference > .vn-ai-main > div:first-child > div:last-child > div:nth-child(-n+2) {
+  display: none !important;
+}
+.vn-ai-reference .vn-ai-main,
+.vn-ai-reference .vn-ai-main > div:first-child,
+.vn-ai-reference .vn-ai-main .chat-thread { background-color: transparent !important; }
+.vn-ai-reference input,
+.vn-ai-reference textarea,
+.vn-ai-reference select,
+.vn-ai-main form {
+  background: transparent !important;
+  color: #e0f3e7 !important;
+  border: 1px solid rgba(122,202,160,.28) !important;
+  box-shadow: none !important;
+}
+.vn-ai-reference input:focus,
+.vn-ai-reference textarea:focus,
+.vn-ai-reference select:focus {
+  border-color: rgba(69,214,155,.7) !important;
+  outline: none !important;
+}
+.vn-ai-reference textarea::placeholder,
+.vn-ai-reference input::placeholder { color: rgba(185,220,198,.48) !important; }
+.vn-ai-reference .vn-ai-main form button:last-child { background: #174b35 !important; color: #e5f8ed !important; }
+.vn-settings-reference > .glass { display: block !important; width: 100% !important; }
+.vn-settings-reference .grid,
+.vn-settings-reference .grid[class*="grid-cols"] { grid-template-columns: minmax(0,1fr) !important; }
+.vn-settings-reference .flex.items-center.justify-between.gap-4 {
+  display: flex !important; flex-direction: column !important; align-items: stretch !important; gap: 9px !important;
+}
+.vn-settings-reference .flex-shrink-0 { width: 100% !important; min-width: 0 !important; }
+.vn-settings-reference input:not([type=range]),
+.vn-settings-reference textarea,
+.vn-settings-reference select {
+  background: transparent !important; border: 1px solid rgba(122,202,160,.28) !important;
+  color: #d8f0e1 !important; box-shadow: none !important;
+}
+.vn-settings-reference input:focus,
+.vn-settings-reference textarea:focus,
+.vn-settings-reference select:focus { border-color: rgba(69,214,155,.7) !important; outline: none !important; }
+.vn-figma-whatsapp input:not([type=checkbox]),
+.vn-figma-whatsapp textarea,
+.vn-figma-whatsapp select {
+  background: transparent !important; border: 1px solid rgba(122,202,160,.28) !important;
+  color: #e0f3e7 !important; box-shadow: none !important;
+}
+.vn-figma-whatsapp input:focus,
+.vn-figma-whatsapp textarea:focus,
+.vn-figma-whatsapp select:focus { border-color: rgba(69,214,155,.7) !important; outline: none !important; }
+.vn-figma-whatsapp input::placeholder,
+.vn-figma-whatsapp textarea::placeholder { color: rgba(185,220,198,.48) !important; }
+.vn-figma-whatsapp > div,
+.vn-figma-whatsapp .rounded-2xl { min-width: 0; }
+.vn-figma-whatsapp .grid.grid-cols-1.sm\:grid-cols-2,
+.vn-figma-whatsapp .grid.grid-cols-1.lg\:grid-cols-3 { grid-template-columns: minmax(0,1fr) !important; }.vn-ai-reference > .vn-ai-suggestions {
+  background: #0a1b12 !important;
+  border-color: rgba(122,202,160,.16) !important;
+  color: #d8f0e1 !important;
+}
+.vn-ai-reference > .vn-ai-suggestions *,
+.vn-ai-reference > .vn-ai-main * { scrollbar-color: rgba(122,202,160,.28) transparent; }
+.vn-ai-reference .vn-ai-main form,
+.vn-ai-reference .vn-ai-main .prompt-box {
+  background: transparent !important;
+  border: 1px solid rgba(122,202,160,.28) !important;
+}.vn-contacts-reference input:not([type=checkbox]),
+.vn-contacts-reference textarea,
+.vn-contacts-reference select {
+  background: transparent !important;
+  border: 1px solid rgba(122,202,160,.28) !important;
+  color: #e0f3e7 !important;
+  box-shadow: none !important;
+}
+.vn-contacts-reference input:focus,
+.vn-contacts-reference textarea:focus,
+.vn-contacts-reference select:focus {
+  border-color: rgba(69,214,155,.7) !important;
+  outline: none !important;
+}
+/* Requested UI cleanup: emerald AI surfaces, vertical settings, quiet WhatsApp forms. */
+.vn-ai-reference [class*="bg-white"] { background-color: rgba(9, 29, 19, .78) !important; }
+.vn-ai-reference [class*="border-white"] { border-color: rgba(122, 202, 160, .22) !important; }
+.vn-ai-reference .vn-ai-main button[aria-label="Send message"] { background: #174b35 !important; color: #e5f8ed !important; border: 1px solid rgba(122,202,160,.32) !important; }
+.vn-ai-reference .vn-ai-main button[aria-label="Send message"]:hover { background: #206647 !important; }
+.vn-settings-reference .flex.items-center.justify-between.gap-4 { flex-direction: column !important; align-items: stretch !important; }
+.vn-settings-reference .grid { grid-template-columns: minmax(0,1fr) !important; }
+.vn-settings-reference .flex.flex-wrap { flex-direction: column !important; align-items: stretch !important; }
+.vn-settings-reference .w-full.min-w-0 > * { width: 100% !important; max-width: 100% !important; }
+.vn-figma-whatsapp .grid { grid-template-columns: minmax(0,1fr) !important; }
+.vn-figma-whatsapp input:not([type=checkbox]), .vn-figma-whatsapp textarea, .vn-figma-whatsapp select { background: transparent !important; border: 1px solid rgba(122,202,160,.28) !important; color: #e0f3e7 !important; box-shadow: none !important; }
+.vn-figma-whatsapp input:focus, .vn-figma-whatsapp textarea:focus, .vn-figma-whatsapp select:focus { border-color: rgba(69,214,155,.7) !important; outline: none !important; }
+/* Refined assistant composer, chat tabs and contact fields. */
+.vn-ai-reference .vn-ai-composer {
+  gap: 12px !important;
+  padding: 10px 12px !important;
+  border: 1px solid rgba(124, 190, 151, .25) !important;
+  border-radius: 18px !important;
+  background: rgba(7, 18, 13, .42) !important;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, .14), inset 0 1px 0 rgba(220, 255, 235, .025) !important;
+  transition: border-color .2s ease, box-shadow .2s ease !important;
+}
+.vn-ai-reference .vn-ai-composer:focus-within {
+  border-color: rgba(105, 205, 151, .55) !important;
+  box-shadow: 0 0 0 3px rgba(64, 160, 107, .07), 0 10px 30px rgba(0,0,0,.16) !important;
+}
+.vn-ai-reference .vn-ai-input {
+  min-width: 0 !important;
+  background: transparent !important;
+  color: #e5f1e9 !important;
+  border: 0 !important;
+  outline: none !important;
+  box-shadow: none !important;
+  line-height: 1.55 !important;
+}
+.vn-ai-reference .vn-ai-input::placeholder { color: rgba(210, 230, 216, .38) !important; }
+.vn-ai-reference .vn-ai-tabs { position: relative; padding-bottom: 13px; }
+.vn-ai-reference .vn-ai-tabs > div:first-child { gap: 12px !important; padding-bottom: 14px !important; }
+.vn-ai-reference .vn-ai-tabs > div:first-child > div,
+.vn-ai-reference .vn-ai-tabs > div:first-child > button {
+  border-radius: 11px !important;
+  border-color: rgba(130, 180, 148, .20) !important;
+  background: rgba(255,255,255,.025) !important;
+  box-shadow: inset 0 1px 0 rgba(230,255,238,.025) !important;
+}
+.vn-ai-reference .vn-ai-tabs > div:first-child > div:has(button:hover),
+.vn-ai-reference .vn-ai-tabs > div:first-child > button:hover { border-color: rgba(112, 202, 151, .48) !important; background: rgba(56, 125, 83, .12) !important; }
+.vn-ai-reference .vn-ai-tabs > div:first-child > div:has(button:first-child[title]) { transition: border-color .18s ease, background .18s ease; }
+.vn-ai-reference .vn-ai-tabs::after {
+  content: "";
+  display: block;
+  height: 1px;
+  width: 100%;
+  background: linear-gradient(90deg, transparent, rgba(124,190,151,.25) 18%, rgba(124,190,151,.12) 82%, transparent);
+}
+.vn-figma-whatsapp .vn-contact-field,
+.vn-figma-whatsapp input:not([type=checkbox]):not([type=file]),
+.vn-figma-whatsapp textarea,
+.vn-figma-whatsapp select {
+  background: rgba(5, 18, 12, .16) !important;
+  border: 1px solid rgba(124, 190, 151, .24) !important;
+  border-radius: 12px !important;
+  color: #e5f1e9 !important;
+  box-shadow: inset 0 1px 0 rgba(230,255,238,.025) !important;
+  transition: border-color .18s ease, box-shadow .18s ease !important;
+}
+.vn-figma-whatsapp .vn-contact-field:focus,
+.vn-figma-whatsapp input:not([type=checkbox]):focus,
+.vn-figma-whatsapp textarea:focus,
+.vn-figma-whatsapp select:focus {
+  border-color: rgba(105, 205, 151, .58) !important;
+  outline: none !important;
+  box-shadow: 0 0 0 3px rgba(64, 160, 107, .07) !important;
+}
+.vn-figma-whatsapp .vn-contact-field::placeholder,
+.vn-figma-whatsapp input::placeholder,
+.vn-figma-whatsapp textarea::placeholder { color: rgba(210,230,216,.38) !important; }
+/* Keep assistant typography legible on the dark emerald surface. */
+.vn-ai-reference .vn-ai-main h1,
+.vn-ai-reference .vn-ai-main h2,
+.vn-ai-reference .vn-ai-main h3 { color: #e4f4e9 !important; }

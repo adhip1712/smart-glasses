@@ -2686,7 +2686,7 @@ const AIAssistant: React.FC<{ onNavigate?: (destination: string) => void }> = ({
           </p>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="hidden">
 
           <div className="flex flex-col items-end gap-1">
             <button
@@ -2812,9 +2812,9 @@ const AIAssistant: React.FC<{ onNavigate?: (destination: string) => void }> = ({
 
       {/* TABS */}
 
-      <div className="px-6">
+      <div className="px-6 vn-ai-tabs">
 
-        <div className="flex items-center gap-2 overflow-x-auto pb-3">
+        <div className="flex items-center gap-3 overflow-x-auto pb-4">
 
           {tabsLoading ? (
             <div className="text-xs opacity-50">
@@ -3119,6 +3119,7 @@ const AIAssistant: React.FC<{ onNavigate?: (destination: string) => void }> = ({
       <div className="p-6">
 
         <div className="
+          vn-ai-composer
           flex
           items-center
           gap-2
@@ -3177,7 +3178,7 @@ const AIAssistant: React.FC<{ onNavigate?: (destination: string) => void }> = ({
             onKeyDown={handleKeyDown}
             placeholder="Ask VISIONARY NEXUS... (Shift+Enter for a new line)"
             disabled={isThinking}
-            className="
+            className="vn-ai-input
               flex-1
               min-h-10
               max-h-40

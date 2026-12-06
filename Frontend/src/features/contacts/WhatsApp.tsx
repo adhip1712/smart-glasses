@@ -546,22 +546,22 @@ export default function WhatsApp({ initialDraft = null, onDraftConsumed }: {
     <section className="w-full max-w-none space-y-5 p-3 sm:p-5 lg:p-7 vn-figma-communications vn-figma-whatsapp">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <div className="text-xs tracking-[0.2em] text-white/60 uppercase">Communication</div>
+
           <h1 className="mt-2 text-3xl font-semibold text-white">WhatsApp</h1>
-          <p className="mt-2 max-w-2xl text-sm text-slate-400">Import contacts from this phone. Contacts remain private to this device.</p>
+
         </div>
         <a href="https://web.whatsapp.com/" target="_blank" rel="noreferrer"
           className="rounded-xl border border-white/15 bg-white/5 px-4 py-2.5 text-sm text-white hover:bg-white/10">
-          Open WhatsApp Web ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â€
+          WhatsApp Web
         </a>
       </div>
 
       <div className="rounded-2xl border border-white/10 bg-white/[0.035] p-4 sm:p-5 shadow-[0_18px_55px_rgba(0,0,0,0.22)]">
-        <h2 className="text-lg font-medium text-white">Import and sync contacts</h2>
-        <p className="mt-1 text-sm text-slate-400">Share WhatsApp contacts into a temporary queue, then save them all together. You can also choose contacts from this phone or import a VCF/CSV file.</p>
+        <h2 className="text-lg font-medium text-white">Import contacts</h2>
+
         <label className="mt-4 flex items-center gap-3 text-sm text-slate-300">
           <input type="checkbox" checked={importAllContacts} onChange={event => setImportAllContacts(event.target.checked)} className="h-4 w-4 accent-white" />
-          <span>Import all contacts (leave unchecked to choose specific contacts)</span>
+          <span>Import all contacts</span>
         </label>
         <div className="mt-4 flex flex-wrap gap-3">
           <button type="button" disabled={busy} onClick={() => void importFromPhone()}
@@ -574,11 +574,10 @@ export default function WhatsApp({ initialDraft = null, onDraftConsumed }: {
           </button>
           <button type="button" disabled={busy || !contacts.length} onClick={() => void syncContactsToAndroid()}
             className="rounded-xl border border-white/25 px-4 py-2.5 text-sm text-white hover:bg-white/10 disabled:opacity-50">
-            Sync saved contacts to phone address book
+            Sync contacts
           </button>
           <input ref={fileRef} type="file" accept=".vcf,.csv,.txt,text/vcard,text/csv,text/plain" className="hidden" onChange={importFile} />
         </div>
-        <p className="mt-3 text-xs text-slate-500">To export a chat: open the WhatsApp chat, tap ? ? More ? Export chat ? Without media, then choose Save to Files. Import the resulting .txt file here. Only phone numbers used as message-sender labels are extracted; message bodies are never scanned.</p>
       </div>
 
       {pendingSharedContacts.length > 0 && (
@@ -586,7 +585,7 @@ export default function WhatsApp({ initialDraft = null, onDraftConsumed }: {
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 className="text-lg font-medium text-white">WhatsApp import queue</h2>
-              <p className="mt-1 text-sm text-slate-400">{pendingSharedContacts.length} contact(s) collected. Share more contacts from WhatsApp; they will be added here without saving one by one.</p>
+
             </div>
             <span className="rounded-full border border-white/15 px-3 py-1 text-xs text-white">{pendingSharedContacts.length} ready</span>
           </div>
@@ -611,7 +610,7 @@ export default function WhatsApp({ initialDraft = null, onDraftConsumed }: {
       {chatCandidates.length > 0 && (
         <div className="rounded-2xl border border-white/10 bg-white/[0.035] p-4 sm:p-5">
           <h2 className="text-lg font-medium text-white">Review numbers from WhatsApp export</h2>
-          <p className="mt-1 text-sm text-slate-400">These are sender labels that were explicitly formatted as phone numbers. Saved names in an export usually do not include their phone numbers, so they cannot be inferred.</p>
+
           <div className="mt-4 max-h-64 space-y-2 overflow-y-auto">
             {chatCandidates.map(contact => (
               <label key={contact.phone} className="flex items-center gap-3 rounded-lg border border-white/10 p-3 text-sm text-white">
@@ -634,21 +633,21 @@ export default function WhatsApp({ initialDraft = null, onDraftConsumed }: {
       )}
 
       <div className="rounded-2xl border border-white/10 bg-white/[0.035] p-4 sm:p-5 shadow-[0_18px_55px_rgba(0,0,0,0.22)]">
-        <h2 className="text-lg font-medium text-white">Prepare a personal WhatsApp message</h2>
-        <p className="mt-1 text-sm text-slate-400">Enter a contact name or phone number and review the message. Saved contacts are matched automatically; if a name is not saved, WhatsApp opens its chat chooser with your message ready. You press Send inside WhatsApp.</p>
+        <h2 className="text-lg font-medium text-white">New WhatsApp message</h2>
+
         <div className="mt-4 grid gap-3">
           <label className="block text-sm text-slate-300">Recipient
             <input list="visionary-whatsapp-recipient-list" value={draftRecipient} onChange={event => setDraftRecipient(event.target.value)} placeholder="Contact name or international phone number"
-              className="mt-2 w-full rounded-xl border border-white/10 bg-black px-4 py-3 text-white outline-none focus:border-white/60" />
+              className="vn-contact-field mt-2 w-full rounded-xl border border-white/10 bg-transparent px-4 py-3 text-white outline-none focus:border-white/60" />
             <datalist id="visionary-whatsapp-recipient-list">
               {contacts.map(contact => <option key={contact.phone} value={contact.name}>{`+${contact.phone}`}</option>)}
             </datalist>
-            {resolvedRecipient && <span className="mt-1 block text-xs text-white">Matched: {resolvedRecipient.name} Ãƒâ€šÃ‚Â· +{resolvedRecipient.phone}</span>}
+            {resolvedRecipient && <span className="mt-1 block text-xs text-white">Matched: {resolvedRecipient.name} · +{resolvedRecipient.phone}</span>}
           </label>
           <label className="block text-sm text-slate-300">Message
             <textarea value={draftMessage} onChange={event => setDraftMessage(event.target.value)} rows={4} maxLength={4096}
               placeholder="Type a message or use a voice command..."
-              className="mt-2 w-full resize-y rounded-xl border border-white/10 bg-black px-4 py-3 text-white outline-none focus:border-white/60" />
+              className="vn-contact-field mt-2 w-full resize-y rounded-xl border border-white/10 bg-transparent px-4 py-3 text-white outline-none focus:border-white/60" />
           </label>
           <div className="flex flex-wrap gap-3">
             <button type="button" onClick={openPreparedDesktopMessage} disabled={!draftRecipient.trim() || !draftMessage.trim()}
@@ -661,7 +660,7 @@ export default function WhatsApp({ initialDraft = null, onDraftConsumed }: {
             </button>
           </div>
           {draftNotice && <p className="text-sm text-slate-300" role="status">{draftNotice}</p>}
-          <p className="text-xs text-slate-500">Nothing is sent by Visionary Nexus. Check the recipient and message in WhatsApp, then click Send yourself.</p>
+
         </div>
       </div>
 
@@ -678,7 +677,7 @@ export default function WhatsApp({ initialDraft = null, onDraftConsumed }: {
         <form onSubmit={sendBusinessMessage} className="mt-4 space-y-3">
           <label className="block text-sm text-slate-300">Recipient
             <select value={businessRecipient} onChange={event => setBusinessRecipient(event.target.value)}
-              className="mt-2 w-full rounded-xl border border-white/10 bg-black px-4 py-3 text-white outline-none focus:border-white/60">
+              className="vn-contact-field mt-2 w-full rounded-xl border border-white/10 bg-transparent px-4 py-3 text-white outline-none focus:border-white/60">
               <option value="">Choose a saved contact</option>
               {contacts.map(contact => <option key={contact.phone} value={contact.phone}>{contact.name} (+{contact.phone})</option>)}
             </select>
@@ -686,7 +685,7 @@ export default function WhatsApp({ initialDraft = null, onDraftConsumed }: {
           <label className="block text-sm text-slate-300">Message
             <textarea value={businessMessage} onChange={event => setBusinessMessage(event.target.value)} rows={4} maxLength={4096}
               placeholder="Write your WhatsApp message..."
-              className="mt-2 w-full resize-y rounded-xl border border-white/10 bg-black px-4 py-3 text-white outline-none focus:border-white/60" />
+              className="vn-contact-field mt-2 w-full resize-y rounded-xl border border-white/10 bg-transparent px-4 py-3 text-white outline-none focus:border-white/60" />
           </label>
           <label className="flex items-start gap-3 text-xs text-slate-400">
             <input type="checkbox" checked={recipientOptedIn} onChange={event => setRecipientOptedIn(event.target.checked)} className="mt-0.5 accent-white" />
@@ -704,18 +703,18 @@ export default function WhatsApp({ initialDraft = null, onDraftConsumed }: {
 
       )}
 
-      <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(280px,0.8fr)]">
+      <div className="grid grid-cols-1 gap-5">
         <div className="rounded-2xl border border-white/10 bg-white/[0.035] p-5">
           <h2 className="text-lg font-medium text-white">{editing ? 'Edit contact' : 'Add a contact'}</h2>
-          <p className="mt-1 text-xs text-slate-400">Enter a 10-digit Indian mobile number or an international number. The +91 country code is added automatically for Indian numbers.</p>
+
           <form onSubmit={saveContact} className="mt-5 space-y-4">
             <label className="block text-sm text-slate-300">Contact name
               <input value={name} onChange={event => setName(event.target.value)} placeholder="e.g. Adhik"
-                className="mt-2 w-full rounded-xl border border-white/10 bg-black px-4 py-3 text-white outline-none focus:border-white/60" />
+                className="vn-contact-field mt-2 w-full rounded-xl border border-white/10 bg-transparent px-4 py-3 text-white outline-none focus:border-white/60" />
             </label>
             <label className="block text-sm text-slate-300">WhatsApp number
               <input value={phone} onChange={event => setPhone(event.target.value)} inputMode="tel" placeholder="9876543210 or +919876543210"
-                className="mt-2 w-full rounded-xl border border-white/10 bg-black px-4 py-3 text-white outline-none focus:border-white/60" />
+                className="vn-contact-field mt-2 w-full rounded-xl border border-white/10 bg-transparent px-4 py-3 text-white outline-none focus:border-white/60" />
             </label>
             <div className="flex flex-wrap gap-2">
               <button type="submit" className="rounded-xl bg-white px-5 py-2.5 text-sm font-semibold text-black hover:bg-white/85">{editing ? 'Update contact' : 'Save contact'}</button>
@@ -727,7 +726,7 @@ export default function WhatsApp({ initialDraft = null, onDraftConsumed }: {
         <div className="rounded-2xl border border-white/10 bg-white/[0.035] p-5">
           <div className="flex items-center justify-between gap-3">
             <div className="min-w-0">
-              <h2 className="text-lg font-semibold tracking-tight text-white">Your contacts</h2>
+              <h2 className="text-lg font-semibold tracking-tight text-white">Saved contacts</h2>
               <p className="mt-1 text-xs text-white/45">Stored only on this device</p>
             </div>
             <div className="flex items-center gap-2">
@@ -740,7 +739,7 @@ export default function WhatsApp({ initialDraft = null, onDraftConsumed }: {
           </div>
           <input value={query} onChange={event => setQuery(event.target.value)} placeholder="Search contacts..."
             className="mt-4 w-full rounded-xl border border-white/10 bg-black px-4 py-3 text-sm text-white outline-none focus:border-white/60" />
-          <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 max-h-72 overflow-y-auto">
+          <div className="mt-4 grid grid-cols-1 gap-2 max-h-72 overflow-y-auto">
             {filtered.length === 0 ? (
               <div className="rounded-xl border border-dashed border-white/10 px-4 py-8 text-center text-sm text-slate-500">
                 {contacts.length ? 'No contacts match your search.' : 'No contacts yet. Import from your phone or computer.'}
@@ -759,11 +758,6 @@ export default function WhatsApp({ initialDraft = null, onDraftConsumed }: {
             ))}
           </div>
         </div>
-      </div>
-
-      <div className="rounded-xl border border-white/10 bg-white/[0.025] p-4 text-sm text-slate-300" role="status">
-        <strong className="text-white">Device contact status:</strong> {notice}
-        <p className="mt-2 text-xs text-slate-500">Only contacts you select or import are stored. Your contact list is stored locally on this device and is not synced to your Visionary Nexus account. This does not extract contacts from WhatsApp itself or read your WhatsApp conversations.</p>
       </div>
     </section>
   )
