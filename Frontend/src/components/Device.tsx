@@ -404,60 +404,10 @@ export default function Device() {
   const signalStrength = rssi === null ? 4 : rssi > -50 ? 5 : rssi > -60 ? 4 : rssi > -70 ? 3 : 2
 
   const components = [
-    {
-      // Camera readiness comes from the ESP32's own OV2640 initialisation
-      // (reported as camera_ready) and never from Wi-Fi or registration.
-      name: 'OV2640 Camera',
-      model: `AI-Thinker ESP32-CAM${primary?.camera_sensor ? ` · PID ${primary.camera_sensor}` : ''}`,
-      status: primary?.camera_ready ? 'CAMERA READY' : online ? 'INITIALISING' : 'IDLE',
-      statusColor: primary?.camera_ready ? '#4ade80' : online ? '#f59e0b' : '#6b7280',
-      details: [
-        { label: 'Firmware', value: primary?.firmware ?? '—' },
-        { label: 'Sensor', value: primary?.camera_sensor ?? '—' },
-        { label: 'Camera init', value: primary?.camera_ready ? 'ok' : 'pending' },
-        { label: 'Device ID', value: primary?.device_id ?? '—' },
-      ],
-      borderColor: primary?.camera_ready ? 'rgba(74,222,128,0.2)' : 'rgba(255,255,255,0.08)',
-    },
-    {
-      name: 'ESP32 Link',
-      model: 'Device lifecycle',
-      status: online ? 'ONLINE' : liveStatus ? (STATUS_LABELS[liveStatus] ?? 'UNKNOWN') : 'NOT PAIRED',
-      statusColor: online ? '#4ade80' : liveStatus ? (STATUS_COLORS[liveStatus] ?? '#9ca3af') : '#9ca3af',
-      details: [
-        { label: 'Token', value: primary?.device_token_last4 ? `••••${primary.device_token_last4}` : '—' },
-        { label: 'Heartbeats', value: String(primary?.heartbeat_count ?? 0) },
-        { label: 'Wi-Fi', value: primary?.wifi_ssid ?? '—' },
-        { label: 'IP', value: primary?.ip_address ?? '—' },
-      ],
-      borderColor: online ? 'rgba(74,222,128,0.2)' : 'rgba(255,255,255,0.08)',
-    },
-    {
-      name: 'INMP441',
-      model: 'MEMs Microphone',
-      status: online ? 'READY' : 'IDLE',
-      statusColor: online ? '#a855f7' : '#6b7280',
-      details: [
-        { label: 'Sample Rate', value: '44.1kHz' },
-        { label: 'Bit Depth', value: '24-bit' },
-        { label: 'SNR', value: '62dB' },
-        { label: 'Interface', value: 'I2S' },
-      ],
-      borderColor: 'rgba(168,85,247,0.2)',
-    },
-    {
-      name: 'Speaker',
-      model: 'MAX98357 Amp',
-      status: online ? 'IDLE' : 'IDLE',
-      statusColor: '#4d9eff',
-      details: [
-        { label: 'Power', value: '3.2W' },
-        { label: 'Freq', value: '20Hz–20kHz' },
-        { label: 'THD', value: '<0.1%' },
-        { label: 'Interface', value: 'I2S' },
-      ],
-      borderColor: 'rgba(77,158,255,0.2)',
-    },
+    { name: 'Camera', model: 'Your glasses camera', status: primary?.camera_ready ? 'READY' : online ? 'CONNECTING' : 'WAITING', statusColor: primary?.camera_ready ? '#4ade80' : online ? '#f59e0b' : '#9ca3af', details: [{ label: 'Camera', value: primary?.camera_ready ? 'Ready to use' : online ? 'Starting up' : 'Waiting for glasses' }, { label: 'Connection', value: online ? 'Connected' : 'Not connected' }], borderColor: primary?.camera_ready ? 'rgba(74,222,128,0.2)' : 'rgba(255,255,255,0.08)' },
+    { name: 'Glasses connection', model: 'Your Visionary Nexus glasses', status: online ? 'CONNECTED' : 'NOT CONNECTED', statusColor: online ? '#4ade80' : '#9ca3af', details: [{ label: 'Connection', value: online ? 'Connected' : 'Not connected' }, { label: 'Battery', value: primary?.battery == null ? 'Not available' : primary.battery + '%' }, { label: 'Last seen', value: primary?.heartbeat_age_seconds == null ? 'Not yet connected' : humanAge(primary.heartbeat_age_seconds) }], borderColor: online ? 'rgba(74,222,128,0.2)' : 'rgba(255,255,255,0.08)' },
+    { name: 'Microphone', model: 'Voice input', status: online ? 'READY' : 'WAITING', statusColor: online ? '#4ade80' : '#9ca3af', details: [{ label: 'Voice input', value: online ? 'Ready' : 'Waiting for glasses' }, { label: 'Noise control', value: 'Automatic' }], borderColor: 'rgba(255,255,255,0.08)' },
+    { name: 'Speaker', model: 'Audio output', status: online ? 'READY' : 'WAITING', statusColor: online ? '#4ade80' : '#9ca3af', details: [{ label: 'Audio', value: online ? 'Ready' : 'Waiting for glasses' }, { label: 'Output', value: 'Glasses speaker' }], borderColor: 'rgba(255,255,255,0.08)' },
   ]
 
   return (
@@ -467,7 +417,7 @@ export default function Device() {
         <div>
           <h1 className="font-display text-2xl font-bold tracking-widest text-white">DEVICE STATUS</h1>
           <div className="font-mono text-xs text-white/30 tracking-widest mt-0.5 uppercase">
-            Hardware Interface Layer · {devices.length} device{devices.length === 1 ? '' : 's'} known
+            Your glasses and connected features
           </div>
         </div>
         <div className="flex items-center gap-4">
@@ -479,7 +429,7 @@ export default function Device() {
       {backendError && (
         <div className="glass rounded-2xl p-4 font-mono text-xs"
           style={{ border: '1px solid rgba(239,68,68,0.35)', color: '#fca5a5' }}>
-          Backend unreachable ({backendError}). Polling continues; no device is created by this screen.
+          We couldn’t connect to your glasses. Check your connection and try again.
         </div>
       )}
 
@@ -507,7 +457,7 @@ export default function Device() {
           REFRESH
         </button>
         <span className="font-mono text-[10px] text-white/30">
-          refresh &amp; polling are read-only — they never create a device
+          Your glasses status updates automatically
         </span>
       </div>
 
@@ -515,16 +465,16 @@ export default function Device() {
       <div className="glass rounded-2xl p-5">
         <div className="flex items-center justify-between mb-4">
           <span className="font-display text-xs tracking-widest text-white/50 uppercase">
-            Registered Devices
+            Your glasses
           </span>
           <span className="font-mono text-[10px] text-white/30">
-            {devices.length} record{devices.length === 1 ? '' : 's'} · one per physical unit
+            {devices.length} connected device{devices.length === 1 ? '' : 's'}
           </span>
         </div>
 
         {devices.length === 0 ? (
           <div className="font-mono text-[11px] text-white/30 py-6 text-center">
-            {loading ? 'Loading…' : 'No device yet. “Add Glasses” reserves exactly one setup session.'}
+            {loading ? 'Loading…' : 'No glasses are connected yet. Choose “Add Glasses” to get started.'}
           </div>
         ) : (
           <div className="space-y-3">
@@ -613,10 +563,10 @@ export default function Device() {
           <div className="flex items-start justify-between gap-4 mb-4">
             <div>
               <div className="font-display text-xs tracking-widest text-white/60 uppercase">
-                Setup · {sessionDevice.device_id}
+                Set up your glasses
               </div>
               <div className="font-mono text-[10px] text-white/30 mt-1">
-                Device token ••••{sessionDevice.device_token_last4 ?? '----'} · reusing this identity on every retry
+                Connect your glasses to your Wi-Fi network
               </div>
             </div>
             <button onClick={closeWizard} className="font-mono text-[11px] text-white/40 hover:text-white/80">
@@ -689,7 +639,7 @@ export default function Device() {
                   className="px-3 py-2 rounded-lg font-mono text-[10px] tracking-widest text-white/50 hover:text-white/80"
                   style={{ border: '1px solid rgba(255,255,255,0.12)' }}
                 >
-                  SEND BACKEND ADDRESS TO DEVICE
+                  HELP CONNECT GLASSES
                 </button>
               </div>
 
@@ -843,9 +793,9 @@ export default function Device() {
           ))}
 
           {/* Live telemetry straight from the backend */}
-          <div className="md:col-span-3 glass rounded-2xl p-5">
+          <div className="hidden">
             <div className="font-display text-xs tracking-widest text-white/50 uppercase mb-4">
-              Live Device Telemetry
+              
             </div>
             <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
               {[
@@ -864,9 +814,9 @@ export default function Device() {
         </div>
 
         {/* Lifecycle log */}
-        <div className="glass rounded-2xl p-5 flex flex-col">
+        <div className="hidden">
           <div className="flex items-center justify-between mb-4">
-            <span className="font-display text-xs tracking-widest text-white/50 uppercase">Lifecycle Log</span>
+            <span className="font-display text-xs tracking-widest text-white/50 uppercase"></span>
             <div className="w-2 h-2 rounded-full animate-status-blink"
               style={{ color: online ? '#4ade80' : '#f59e0b', background: online ? '#4ade80' : '#f59e0b' }} />
           </div>
