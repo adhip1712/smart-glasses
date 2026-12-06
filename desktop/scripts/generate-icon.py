@@ -1,50 +1,59 @@
 from pathlib import Path
-from PIL import Image, ImageDraw
+from io import BytesIO
+from urllib.request import Request, urlopen
 
-# Minin's standalone mark: a single handwritten M, pearl white with a
-# light-green edge. The canvas remains transparent for Windows app icons.
+from PIL import Image, ImageDraw, ImageFont
+
+# Use the complete Minin cursive wordmark, not a standalone M or legacy brand mark.
+# The output is RGBA with a fully transparent canvas.
 assets = Path(__file__).resolve().parents[1] / "assets"
 assets.mkdir(parents=True, exist_ok=True)
 size = 512
 
-def bezier(p0, p1, p2, p3, steps=180):
-    points = []
-    for index in range(steps + 1):
-        t = index / steps
-        u = 1 - t
-        x = u**3*p0[0] + 3*u*u*t*p1[0] + 3*u*t*t*p2[0] + t**3*p3[0]
-        y = u**3*p0[1] + 3*u*u*t*p1[1] + 3*u*t*t*p2[1] + t**3*p3[1]
-        points.append((round(x), round(y)))
-    return points
-
-segments = [
-    ((92, 388), (110, 286), (146, 144), (197, 135)),
-    ((197, 135), (246, 127), (235, 337), (277, 346)),
-    ((277, 346), (320, 354), (349, 161), (397, 156)),
-    ((397, 156), (445, 151), (430, 350), (468, 360)),
+font = None
+font_candidates = [
+    Path("C:/Windows/Fonts/segoesc.ttf"),
+    Path("C:/Windows/Fonts/segoescb.ttf"),
 ]
-path = []
-for segment in segments:
-    curve = bezier(*segment)
-    path.extend(curve if not path else curve[1:])
+for candidate in font_candidates:
+    if candidate.exists():
+        try:
+            font = ImageFont.truetype(str(candidate), 184)
+            break
+        except OSError:
+            pass
 
-image = Image.new("RGBA", (size, size), (0, 0, 0, 0))
-draw = ImageDraw.Draw(image)
-draw.line(path, fill=(137, 238, 157, 255), width=58, joint="curve")
-draw.line(path, fill=(250, 250, 248, 255), width=42, joint="curve")
-for x, y in (path[0], path[-1]):
-    draw.ellipse((x-29, y-29, x+29, y+29), fill=(137, 238, 157, 255))
-    draw.ellipse((x-21, y-21, x+21, y+21), fill=(250, 250, 248, 255))
+if font is None:
+    try:
+        request = Request(
+            "https://raw.githubusercontent.com/google/fonts/main/ofl/yellowtail/Yellowtail-Regular.ttf",
+            headers={"User-Agent": "Minin-Desktop-Icon-Builder"},
+        )
+        with urlopen(request, timeout=20) as response:
+            font = ImageFont.truetype(BytesIO(response.read()), 184)
+    except Exception:
+        font = ImageFont.truetype("C:/Windows/Fonts/ariali.ttf", 184)
 
-bounds = image.getbbox()
-cropped = image.crop(bounds)
-side = max(cropped.size) + 46
-canvas = Image.new("RGBA", (side, side), (0, 0, 0, 0))
-canvas.alpha_composite(cropped, ((side-cropped.width)//2, (side-cropped.height)//2))
-symbol = canvas.resize((256, 256), Image.Resampling.LANCZOS)
+canvas = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+draw = ImageDraw.Draw(canvas)
+wordmark = "Minin"
+bbox = draw.textbbox((0, 0), wordmark, font=font, stroke_width=5)
+text_width = bbox[2] - bbox[0]
+text_height = bbox[3] - bbox[1]
+scale = min(1.0, 430 / max(text_width, 1), 260 / max(text_height, 1))
+if scale < 1.0:
+    font = ImageFont.truetype(getattr(font, "path", "C:/Windows/Fonts/ariali.ttf"), max(40, int(184 * scale)))
+    bbox = draw.textbbox((0, 0), wordmark, font=font, stroke_width=4)
+    text_width = bbox[2] - bbox[0]
+    text_height = bbox[3] - bbox[1]
+
+x = (size - text_width) // 2 - bbox[0]
+y = (size - text_height) // 2 - bbox[1]
+draw.text((x, y), wordmark, font=font, fill=(250, 250, 248, 255),
+          stroke_width=4, stroke_fill=(137, 238, 157, 255))
 
 png = assets / "minin.png"
 ico = assets / "minin.ico"
-symbol.save(png, optimize=True)
-symbol.save(ico, format="ICO", sizes=[(16, 16), (24, 24), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)])
-print(f"Generated transparent Minin symbol: {png} and {ico}")
+canvas.resize((256, 256), Image.Resampling.LANCZOS).save(png, optimize=True)
+canvas.save(ico, format="ICO", sizes=[(16, 16), (24, 24), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)])
+print(f"Generated transparent full Minin wordmark icon: {png} and {ico}")
