@@ -110,6 +110,14 @@ if (!gotSingleInstanceLock) {
   app.quit()
 } else {
   app.on('second-instance', (_event, commandLine) => {
+    // The NSIS installer requests a normal Electron shutdown before replacing files.
+    // This lets before-quit stop the embedded automation runtime cleanly as well.
+    if (commandLine.includes('--installer-shutdown')) {
+      writeMainLog('Installer requested graceful Minin shutdown.')
+      app.isQuitting = true
+      app.quit()
+      return
+    }
     const callbackUrl = commandLine.find(value => value.startsWith(APP_PROTOCOL + '://'))
     if (callbackUrl) deliverAuthCallback(callbackUrl)
     if (mainWindow && !mainWindow.isDestroyed()) {
