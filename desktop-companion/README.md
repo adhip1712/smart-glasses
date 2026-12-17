@@ -16,3 +16,7 @@ The runtime uses Playwright for managed browser sessions and Windows UI Automati
 ## Safe pointer hover
 
 POST /ui/action supports click, hover, type_text, and press_key. Hover moves the pointer over one uniquely matched, visible, enabled control without clicking it. Universal App Control then captures and inspects the page again before choosing a follow-up action.
+
+## Screenshot-based hover
+
+POST /ui/hover-point accepts a window_id and normalized x/y coordinates. It moves the pointer inside that exact window without pressing the mouse button. The agent must capture and inspect a fresh screenshot before any subsequent click.

@@ -15,11 +15,11 @@ from browser_launcher import (
 )
 from updater import CURRENT_VERSION, check_for_update, install_latest_update
 try:
-    from ui_automation import list_windows, inspect_window, inspect_active_website, activate_browser_tab, perform_action as perform_desktop_action, capture_window, click_window_point, drag_window_points, save_sticky_note, pause_foreground_audio, resume_foreground_audio, Desktop as UIA_DESKTOP
+    from ui_automation import list_windows, inspect_window, inspect_active_website, activate_browser_tab, perform_action as perform_desktop_action, capture_window, click_window_point, hover_window_point, drag_window_points, save_sticky_note, pause_foreground_audio, resume_foreground_audio, Desktop as UIA_DESKTOP
 except ImportError:
     def _ui_missing(*args, **kwargs):
         raise RuntimeError("UI automation module is unavailable. Restart or reinstall the Minin desktop app.")
-    list_windows = inspect_window = inspect_active_website = activate_browser_tab = perform_desktop_action = capture_window = click_window_point = drag_window_points = save_sticky_note = pause_foreground_audio = resume_foreground_audio = _ui_missing
+    list_windows = inspect_window = inspect_active_website = activate_browser_tab = perform_desktop_action = capture_window = click_window_point = hover_window_point = drag_window_points = save_sticky_note = pause_foreground_audio = resume_foreground_audio = _ui_missing
     UIA_DESKTOP = None
 
 try:
@@ -431,6 +431,9 @@ class Handler(BaseHTTPRequestHandler):
                 result = capture_window(data.get("window_id")); return self.reply(200, result)
             if path == "/ui/click-point":
                 result = click_window_point(data.get("window_id"), data.get("x"), data.get("y"))
+                return self.reply(200, result)
+            if path == "/ui/hover-point":
+                result = hover_window_point(data.get("window_id"), data.get("x"), data.get("y"))
                 return self.reply(200, result)
             if path == "/ui/drag-point":
                 result = drag_window_points(data.get("window_id"), data.get("start_x"), data.get("start_y"), data.get("end_x"), data.get("end_y"))

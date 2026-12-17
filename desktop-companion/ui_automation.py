@@ -666,6 +666,36 @@ def click_window_point(window_id, x, y):
     return {"success": True, "window_id": str(w.handle), "x": nx, "y": ny}
 
 
+def hover_window_point(window_id, x, y):
+    """Move the pointer to a normalized point in one selected window without clicking."""
+    import ctypes
+    import time
+    try:
+        nx, ny = float(x), float(y)
+    except (TypeError, ValueError):
+        raise ValueError("Visual hover coordinates must be numeric.")
+    if not (0.02 <= nx <= 0.98 and 0.08 <= ny <= 0.96):
+        raise ValueError("The visual hover target is outside the allowed website content area.")
+    w = _window(window_id)
+    if not w.is_visible():
+        raise RuntimeError("The target browser window is no longer visible.")
+    rect = w.rectangle()
+    px = int(rect.left + nx * rect.width())
+    py = int(rect.top + ny * rect.height())
+    w.restore()
+    w.set_focus()
+    time.sleep(0.12)
+    if _foreground_root_handle() != w.handle:
+        raise RuntimeError("The browser window is not in the foreground; no visual hover was sent.")
+    if not (rect.left <= px < rect.right and rect.top <= py < rect.bottom):
+        raise ValueError("The visual hover target is outside the browser window.")
+    ctypes.windll.user32.SetCursorPos(px, py)
+    time.sleep(0.18)
+    if _foreground_root_handle() != w.handle:
+        raise RuntimeError("The browser window lost foreground focus during hover.")
+    return {"success": True, "window_id": str(w.handle), "x": nx, "y": ny, "action": "hover_point"}
+
+
 def drag_window_points(window_id, start_x, start_y, end_x, end_y):
     """Drag between normalized points inside one selected browser window."""
     import ctypes

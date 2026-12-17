@@ -30,6 +30,17 @@ class FakeControl:
         self.clicked = True
 
 
+class FakeRect:
+    def __init__(self, left, top, right, bottom):
+        self.left, self.top, self.right, self.bottom = left, top, right, bottom
+
+    def width(self):
+        return self.right - self.left
+
+    def height(self):
+        return self.bottom - self.top
+
+
 class FakeWindow:
     def __init__(self, handle, title, process_id, controls):
         self.handle = handle
@@ -48,6 +59,12 @@ class FakeWindow:
 
     def set_focus(self):
         self.focused = True
+
+    def is_visible(self):
+        return True
+
+    def rectangle(self):
+        return FakeRect(10, 20, 1010, 820)
 
 
 class WebsiteInspectRouteTests(unittest.TestCase):
@@ -97,6 +114,14 @@ class WebsiteInspectRouteTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(result, expected)
         activate.assert_called_once_with("chess.com", None, "123")
+
+    def test_ui_hover_point_route_uses_exact_window_and_coordinates(self):
+        expected = {"success": True, "window_id": "123", "x": 0.5, "y": 0.3, "action": "hover_point"}
+        with patch.object(companion, "hover_window_point", return_value=expected) as hover:
+            status, result = self.request("POST", "/ui/hover-point", {"window_id": "123", "x": 0.5, "y": 0.3})
+        self.assertEqual(status, 200)
+        self.assertEqual(result, expected)
+        hover.assert_called_once_with("123", 0.5, 0.3)
 
 
 class FakeTab:
@@ -198,6 +223,21 @@ class ExplicitWebsiteWindowInspectionTests(unittest.TestCase):
         self.assertEqual(result["action"], "hover")
         self.assertTrue(control.hovered)
         self.assertFalse(control.clicked)
+
+    def test_hover_point_moves_pointer_without_mouse_click(self):
+        window = FakeWindow(123, "Chess.com - Google Chrome", 456, [])
+        with patch.object(ui_automation, "_window", return_value=window), patch.object(
+            ui_automation, "_foreground_root_handle", return_value=123
+        ), patch("ctypes.windll") as windll, patch("time.sleep"):
+            result = ui_automation.hover_window_point("123", 0.5, 0.5)
+        self.assertTrue(result["success"])
+        self.assertEqual(result["action"], "hover_point")
+        windll.user32.SetCursorPos.assert_called_once_with(510, 420)
+        windll.user32.mouse_event.assert_not_called()
+
+    def test_hover_point_rejects_browser_chrome_coordinates(self):
+        with self.assertRaises(ValueError):
+            ui_automation.hover_window_point("123", 0.5, 0.02)
 
 
 if __name__ == "__main__":
