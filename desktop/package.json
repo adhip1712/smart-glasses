@@ -1,6 +1,6 @@
 {
   "name": "minin-desktop",
-  "version": "1.0.12",
+  "version": "1.0.13",
   "private": true,
   "description": "Minin Windows desktop app with integrated automation",
   "author": "Minin",
@@ -74,7 +74,7 @@
         "provider": "github",
         "owner": "adhip1712",
         "repo": "smart-glasses",
-        "releaseType": "release"
+        "releaseType": "draft"
       }
     ]
   },
