@@ -39,8 +39,13 @@ try {
   if ($manifest -notmatch [regex]::Escape($actualSha512)) {
     throw "latest.yml SHA-512 does not match the generated installer."
   }
-  if ($manifest -notmatch ("size:\s*" + $installerBytes.Length)) {
-    throw "latest.yml size does not match the generated installer."
+  $sizeMatches = [regex]::Matches($manifest, '(?m)^\s*size:\s*(\d+)\s*$')
+  $manifestSizes = @($sizeMatches | ForEach-Object { [int64]$_.Groups[1].Value })
+  if ($manifestSizes.Count -eq 0) {
+    throw "latest.yml does not contain a parseable installer size."
+  }
+  if ($manifestSizes -notcontains [int64]$installerBytes.LongLength) {
+    throw "latest.yml size mismatch. Manifest size(s): $($manifestSizes -join ', '); actual installer size: $($installerBytes.LongLength)."
   }
 
   Write-Host "Verified installer SHA-512 and manifest size."
