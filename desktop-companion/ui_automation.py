@@ -420,18 +420,26 @@ def inspect_window(window_id):
             break
     return {"success": True, "window_id": str(w.handle), "title": w.window_text()[:180], "controls": controls}
 
-def inspect_active_website():
-    """Inspect the active browser tab on explicit request; never read form values."""
-    import ctypes
+def inspect_active_website(window_id=None):
+    """Inspect the active browser or one explicitly selected browser window; never read form values."""
     import psutil
 
     browser_names = {"chrome.exe", "msedge.exe", "firefox.exe", "brave.exe", "opera.exe", "vivaldi.exe"}
-    user32 = ctypes.windll.user32
-    foreground = user32.GetForegroundWindow()
-    root_handle = int(user32.GetAncestor(foreground, 2) or foreground)
-    w = next((window for window in _windows() if int(window.handle) == root_handle), None)
-    if w is None:
-        return {"success": False, "error": "The active window is not an inspectable browser window."}
+    if window_id is not None and str(window_id).strip():
+        requested_window_id = str(window_id).strip()
+        if not requested_window_id.isdigit():
+            return {"success": False, "error": "Choose a window_id returned by /windows."}
+        w = next((window for window in _windows() if str(window.handle) == requested_window_id), None)
+        if w is None:
+            return {"success": False, "error": "The selected browser window is no longer available. Refresh /windows."}
+    else:
+        import ctypes
+        user32 = ctypes.windll.user32
+        foreground = user32.GetForegroundWindow()
+        root_handle = int(user32.GetAncestor(foreground, 2) or foreground)
+        w = next((window for window in _windows() if int(window.handle) == root_handle), None)
+        if w is None:
+            return {"success": False, "error": "The active window is not an inspectable browser window."}
     try:
         process_name = psutil.Process(int(w.element_info.process_id)).name().casefold()
     except Exception:
@@ -476,15 +484,23 @@ def inspect_active_website():
     }
 
 
-def activate_browser_tab(domain, activity=None):
-    """Activate the newest browser tab matching the requested activity or domain."""
+def activate_browser_tab(domain, activity=None, window_id=None):
+    """Activate the newest matching browser tab, optionally scoped to one exact window."""
     import time
     host = str(domain or "").strip().casefold().removeprefix("www.")
     requested = str(activity or "").strip().casefold()
     if not host or "." not in host:
         raise ValueError("Provide a valid website domain.")
+    windows = _windows()
+    if window_id is not None and str(window_id).strip():
+        requested_window_id = str(window_id).strip()
+        if not requested_window_id.isdigit():
+            raise ValueError("Choose a window_id returned by /windows.")
+        windows = [window for window in windows if str(window.handle) == requested_window_id]
+        if not windows:
+            return {"success": False, "error": "The selected browser window is no longer available. Refresh /windows."}
     matches = []
-    for window in _windows():
+    for window in windows:
         try:
             window_title = str(window.window_text() or "").strip()
             # Browser titles commonly append the site brand after the page title,

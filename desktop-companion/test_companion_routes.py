@@ -1,0 +1,173 @@
+"""Regression tests for the embedded Windows companion HTTP contract."""
+import json
+import threading
+import unittest
+from http.server import ThreadingHTTPServer
+from types import SimpleNamespace
+from urllib.request import Request, urlopen
+from unittest.mock import patch
+
+import companion
+import ui_automation
+
+
+class FakeControl:
+    def __init__(self, name, control_type):
+        self.element_info = SimpleNamespace(name=name, control_type=control_type, automation_id="")
+
+    def is_visible(self):
+        return True
+
+    def is_enabled(self):
+        return True
+
+
+class FakeWindow:
+    def __init__(self, handle, title, process_id, controls):
+        self.handle = handle
+        self._title = title
+        self.element_info = SimpleNamespace(process_id=process_id)
+        self._controls = controls
+
+    def window_text(self):
+        return self._title
+
+    def descendants(self):
+        return self._controls
+
+
+class WebsiteInspectRouteTests(unittest.TestCase):
+    def setUp(self):
+        self.server = ThreadingHTTPServer(("127.0.0.1", 0), companion.Handler)
+        self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
+        self.thread.start()
+        self.origin = next(iter(companion.ORIGINS))
+        self.base_url = "http://127.0.0.1:" + str(self.server.server_address[1])
+
+    def tearDown(self):
+        self.server.shutdown()
+        self.server.server_close()
+        self.thread.join(timeout=2)
+
+    def request(self, method, path, payload=None):
+        body = json.dumps(payload or {}).encode("utf-8") if method == "POST" else None
+        request = Request(
+            self.base_url + path,
+            data=body,
+            headers={"Origin": self.origin, "Content-Type": "application/json"},
+            method=method,
+        )
+        with urlopen(request, timeout=3) as response:
+            return response.status, json.loads(response.read().decode("utf-8"))
+
+    def test_post_website_inspect_accepts_exact_window_id(self):
+        expected = {"success": True, "window_id": "123", "title": "Chess.com", "visible_text": [], "controls": []}
+        with patch.object(companion, "inspect_active_website", return_value=expected) as inspect:
+            status, result = self.request("POST", "/website/inspect", {"window_id": "123"})
+        self.assertEqual(status, 200)
+        self.assertEqual(result, expected)
+        inspect.assert_called_once_with("123")
+
+    def test_get_website_inspect_keeps_active_window_behavior(self):
+        expected = {"success": True, "window_id": "123", "title": "Chess.com", "visible_text": [], "controls": []}
+        with patch.object(companion, "inspect_active_website", return_value=expected) as inspect:
+            status, result = self.request("GET", "/website/inspect")
+        self.assertEqual(status, 200)
+        self.assertEqual(result, expected)
+        inspect.assert_called_once_with()
+
+    def test_website_activate_passes_exact_window_id(self):
+        expected = {"success": True, "window_id": "123", "tab_title": "Chess.com"}
+        with patch.object(companion, "activate_browser_tab", return_value=expected) as activate:
+            status, result = self.request("POST", "/website/activate", {"domain": "chess.com", "window_id": "123"})
+        self.assertEqual(status, 200)
+        self.assertEqual(result, expected)
+        activate.assert_called_once_with("chess.com", None, "123")
+
+
+class FakeTab:
+    def __init__(self, title):
+        self._title = title
+        self.selected = False
+
+    def window_text(self):
+        return self._title
+
+    def select(self):
+        self.selected = True
+
+    def click_input(self):
+        self.selected = True
+
+
+class FakeBrowserWindow:
+    def __init__(self, handle, title, tabs):
+        self.handle = handle
+        self._title = title
+        self._tabs = tabs
+        self.focused = False
+        self.restored = False
+
+    def window_text(self):
+        return self._title
+
+    def descendants(self, control_type=None):
+        return self._tabs if control_type == "TabItem" else []
+
+    def restore(self):
+        self.restored = True
+
+    def set_focus(self):
+        self.focused = True
+
+
+class ExplicitWebsiteWindowInspectionTests(unittest.TestCase):
+    def test_inspects_requested_window_without_relying_on_foreground(self):
+        window = FakeWindow(
+            123,
+            "Chess.com - Google Chrome",
+            456,
+            [FakeControl("Play Coach", "Text"), FakeControl("Play Coach", "Button")],
+        )
+        with patch.object(ui_automation, "_windows", return_value=[window]), patch("psutil.Process") as process:
+            process.return_value.name.return_value = "chrome.exe"
+            result = ui_automation.inspect_active_website("123")
+        self.assertTrue(result["success"])
+        self.assertEqual(result["window_id"], "123")
+        self.assertEqual(result["title"], "Chess.com - Google Chrome")
+        self.assertIn("Play Coach", result["visible_text"])
+        self.assertTrue(any(item["name"] == "Play Coach" and item["control_type"] == "Button" for item in result["controls"]))
+
+    def test_missing_requested_window_returns_clear_error(self):
+        with patch.object(ui_automation, "_windows", return_value=[]):
+            result = ui_automation.inspect_active_website("999")
+        self.assertFalse(result["success"])
+        self.assertIn("no longer available", result["error"].lower())
+
+    def test_invalid_window_id_is_rejected(self):
+        result = ui_automation.inspect_active_website("not-a-window")
+        self.assertFalse(result["success"])
+        self.assertIn("window_id", result["error"])
+
+    def test_activation_stays_inside_the_requested_browser_window(self):
+        first_tab, second_tab = FakeTab("Chess.com"), FakeTab("Chess.com")
+        first = FakeBrowserWindow(100, "Google Chrome", [first_tab])
+        second = FakeBrowserWindow(200, "Google Chrome", [second_tab])
+        with patch.object(ui_automation, "_windows", return_value=[first, second]), patch("time.sleep"):
+            result = ui_automation.activate_browser_tab("chess.com", window_id="100")
+        self.assertTrue(result["success"])
+        self.assertEqual(result["window_id"], "100")
+        self.assertTrue(first.focused)
+        self.assertTrue(first_tab.selected)
+        self.assertFalse(second.focused)
+        self.assertFalse(second_tab.selected)
+
+    def test_activation_reports_missing_requested_window(self):
+        with patch.object(ui_automation, "_windows", return_value=[]):
+            result = ui_automation.activate_browser_tab("chess.com", window_id="999")
+        self.assertFalse(result["success"])
+        self.assertIn("no longer available", result["error"].lower())
+
+
+if __name__ == "__main__":
+    unittest.main()

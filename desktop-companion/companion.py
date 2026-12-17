@@ -407,10 +407,16 @@ class Handler(BaseHTTPRequestHandler):
                 if not setup.get("success"): return self.reply(503, setup)
                 result = fill_browser_element(data.get("target"), data.get("value"), data.get("by", "label"), data.get("role"))
                 return self.reply(200 if result.get("success") else 409, result)
+            if path == "/website/inspect":
+                try:
+                    result = inspect_active_website(data.get("window_id"))
+                    return self.reply(200 if result.get("success") else 409, result)
+                except RuntimeError as e:
+                    return self.reply(503, {"success": False, "error": str(e)})
             if path == "/website/resolve":
                 result = resolve_website_domain(data.get("domain")); return self.reply(200 if result.get("success") else 404, result)
             if path == "/website/activate":
-                result = activate_browser_tab(data.get("domain"), data.get("activity")); return self.reply(200 if result.get("success") else 409, result)
+                result = activate_browser_tab(data.get("domain"), data.get("activity"), data.get("window_id")); return self.reply(200 if result.get("success") else 409, result)
             if path == "/spotify/search":
                 result = search_spotify_query(data.get("query")); return self.reply(200 if result.get("success") else 409, result)
             if path == "/spotify/play":

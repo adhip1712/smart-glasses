@@ -10,11 +10,11 @@ $Work = Join-Path $PSScriptRoot "build\pyinstaller-embedded-next"
 $Spec = Join-Path $PSScriptRoot "build\embedded-spec-next"
 
 Write-Host "Running automation tests..."
-python -m unittest test_task_engine test_browser_engine test_agent_artifacts
+python -m unittest test_task_engine test_browser_engine test_agent_artifacts test_companion_routes
 if ($LASTEXITCODE -ne 0) { throw "Automation tests failed; runtime was not packaged." }
 
 Write-Host "Compiling automation modules..."
-python -m py_compile .\companion.py .\updater.py .\browser_engine.py .\browser_launcher.py .\task_engine.py .\agent_artifacts.py .\ui_automation.py .\spotify_automation.py .\verification.py
+python -m py_compile .\companion.py .\updater.py .\browser_engine.py .\browser_launcher.py .\task_engine.py .\agent_artifacts.py .\ui_automation.py .\spotify_automation.py .\verification.py .\test_companion_routes.py
 if ($LASTEXITCODE -ne 0) { throw "Python compilation failed." }
 
 if (Test-Path $Dist) { Remove-Item $Dist -Recurse -Force }

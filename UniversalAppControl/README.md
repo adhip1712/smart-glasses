@@ -7,13 +7,13 @@ Independent development module for natural-language control of websites and Wind
 - **AI decision-maker:** `frontend/universalAppControl.ts` routes natural-language requests, app preferences, website commands, active-window actions, and the iterative AI agent.
 - **Website resolution:** `frontend/websiteResolver.ts` handles joined words (such as `openchess.com`), common voice transcription mistakes (such as `neaal.fun`), known-site TLD inference (such as `neal` -> `neal.fun`), safe URL parsing, and conservative typo correction.
 - **API adapter:** `frontend/api.ts` talks to the existing FastAPI AI planner and visual matcher while reusing the current JWT storage contract. It does not implement or alter sign-in.
-- **Windows Companion:** `windows-companion/` inspects the selected window, captures screenshots, launches apps and websites, performs UI Automation, controls Spotify, and verifies observable outcomes.
+- **Embedded Windows runtime:** desktop-companion/ is bundled into the Minin desktop installer. It inspects selected browser windows, captures screenshots, launches apps and websites, performs UI Automation, and verifies observable outcomes. POST /website/inspect refreshes the exact window_id selected by the agent; POST /website/activate also honours that window_id. GET /website/inspect remains available for foreground-page inspection.
 - **Backend planner:** the existing backend exposes `POST /api/desktop/agent/plan` and `POST /api/desktop/website/visual-match`. See `backend/README.md`.
 
 ## Integrated entry points
 
 - `Frontend/src/App.tsx` routes voice commands through this module.
-- `Frontend/src/components/AIAssistant.tsx` routes typed chat commands through this module.
+- `Frontend/src/features/ai-assistant/AIAssistant.tsx` routes typed chat commands through this module.
 - Both imports point to `UniversalAppControl/frontend`; the old service file remains as an untouched fallback/reference.
 - The sign-in screens, OAuth callback flow, session storage, and auth backend routes are not imported or edited by this module.
 
@@ -36,23 +36,17 @@ The AI receives the actual target window/page context and the user's goal. For e
 
 The planner asks the user to complete sign-in, consent, age checks, CAPTCHA, or security verification themselves. Sending, publishing, deleting, purchasing, paying, transferring, sharing, and similar consequential actions require explicit confirmation. It does not automate live ranked/competitive multiplayer gameplay; it can provide guidance instead.
 
-## Run the Windows Companion
+## Embedded Windows runtime
 
-From this folder on Windows:
-
-```powershell
-py -m pip install -r .\windows-companion\requirements.txt
-py .\windows-companion\companion.py
-```
-
-Or run `windows-companion\run-companion.ps1`. It listens on `127.0.0.1:8765`. The browser frontend must be served from an origin allowed by the companion (localhost:8443 is already allowed). Keep the companion running while using Windows control.
+The production Minin desktop app starts and supervises desktop-companion/ automatically. Users do not install or start a separate Companion process. Build and test the embedded runtime from the repository's desktop-companion/ folder with build-embedded.ps1; the desktop installer includes the resulting runtime.
 
 ## Validation
 
-- Run `npm test` in this folder for website resolver tests.
-- Run `py -m py_compile .\windows-companion\companion.py .\windows-companion\task_engine.py .\windows-companion\ui_automation.py .\windows-companion\spotify_automation.py`.
-- Run `npm run build` from `Frontend/`.
-- Check companion health at `http://127.0.0.1:8765/health` with an allowed Origin header.
+- Run npm test in this folder for website resolver tests.
+- Run python -m unittest test_task_engine test_browser_engine test_agent_artifacts test_companion_routes from desktop-companion/.
+- Run python -m py_compile .\companion.py .\ui_automation.py from desktop-companion/.
+- Run npm run build from Frontend/.
+- Check companion health at http://127.0.0.1:8765/health with an allowed Origin header.
 
 ## Integration boundary
 
