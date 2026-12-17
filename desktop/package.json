@@ -1,6 +1,6 @@
 {
   "name": "minin-desktop",
-  "version": "1.0.9",
+  "version": "1.0.10",
   "private": true,
   "description": "Minin Windows desktop app with integrated automation",
   "author": "Minin",
@@ -48,7 +48,8 @@
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
       "shortcutName": "Minin",
-      "useZip": true
+      "useZip": true,
+      "include": "installer.nsh"
     },
     "protocols": [
       {
