@@ -12,3 +12,7 @@ The runtime uses Playwright for managed browser sessions and Windows UI Automati
 - POST /website/inspect accepts { "window_id": "<id from /windows>" } and refreshes inspection for that exact browser window. It does not switch to or inspect a different foreground window.
 - POST /website/activate accepts a domain and optional window_id. When window_id is supplied, it only activates a matching tab inside that exact browser window.
 - Both forms return the same page title, visible text, and accessible controls. The POST form is used by the iterative Universal App Control loop after each action.
+
+## Safe pointer hover
+
+POST /ui/action supports click, hover, type_text, and press_key. Hover moves the pointer over one uniquely matched, visible, enabled control without clicking it. Universal App Control then captures and inspects the page again before choosing a follow-up action.

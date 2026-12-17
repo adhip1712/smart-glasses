@@ -700,7 +700,7 @@ export async function executeAiWindowsAgent(input: string, readinessOnly = false
       }
 
       let result: any = null
-      if (action === 'click' || action === 'type_text' || action === 'press_key') {
+      if (action === 'click' || action === 'hover' || action === 'type_text' || action === 'press_key') {
         result = await companionJson('/ui/action', 'POST', {
           window_id: windowId, action, control_name: String(plan.target_control || ''),
           control_type: String(plan.control_type || ''), automation_id: String(plan.automation_id || ''),
@@ -728,7 +728,7 @@ export async function executeAiWindowsAgent(input: string, readinessOnly = false
       if (!result?.success) return { handled: true, message: 'Universal App Control could not complete the planned action. ' + String(result?.error || result?.message || 'The action failed.') }
       executed++
       history.push({ action, summary })
-      await new Promise(resolve => window.setTimeout(resolve, 650))
+      await new Promise(resolve => window.setTimeout(resolve, action === 'hover' ? 950 : 650))
     }
     return { handled: true, message: 'I performed ' + executed + ' action(s), but the AI did not yet verify the final result. I stopped rather than claiming completion.' }
   } catch (error) {

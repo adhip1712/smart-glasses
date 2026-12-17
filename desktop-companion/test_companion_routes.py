@@ -14,12 +14,20 @@ import ui_automation
 class FakeControl:
     def __init__(self, name, control_type):
         self.element_info = SimpleNamespace(name=name, control_type=control_type, automation_id="")
+        self.hovered = False
+        self.clicked = False
 
     def is_visible(self):
         return True
 
     def is_enabled(self):
         return True
+
+    def move_mouse_input(self):
+        self.hovered = True
+
+    def click_input(self):
+        self.clicked = True
 
 
 class FakeWindow:
@@ -34,6 +42,12 @@ class FakeWindow:
 
     def descendants(self):
         return self._controls
+
+    def restore(self):
+        self.restored = True
+
+    def set_focus(self):
+        self.focused = True
 
 
 class WebsiteInspectRouteTests(unittest.TestCase):
@@ -167,6 +181,23 @@ class ExplicitWebsiteWindowInspectionTests(unittest.TestCase):
             result = ui_automation.activate_browser_tab("chess.com", window_id="999")
         self.assertFalse(result["success"])
         self.assertIn("no longer available", result["error"].lower())
+
+    def test_hover_moves_pointer_over_exact_control_without_clicking(self):
+        control = FakeControl("Play", "Hyperlink")
+        window = FakeWindow(123, "Chess.com - Google Chrome", 456, [control])
+        with patch.object(ui_automation, "_window", return_value=window), patch.object(
+            ui_automation, "_foreground_root_handle", return_value=123
+        ), patch("time.sleep"):
+            result = ui_automation.perform_action({
+                "window_id": "123",
+                "action": "hover",
+                "control_name": "Play",
+                "control_type": "Hyperlink",
+            })
+        self.assertTrue(result["success"])
+        self.assertEqual(result["action"], "hover")
+        self.assertTrue(control.hovered)
+        self.assertFalse(control.clicked)
 
 
 if __name__ == "__main__":

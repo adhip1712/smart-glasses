@@ -545,10 +545,10 @@ def perform_action(data):
     control_name = str(data.get("control_name") or "").strip()
     automation_id = str(data.get("automation_id") or "").strip()
     control_type = str(data.get("control_type") or "").strip()
-    if action not in {"click", "type_text", "press_key"}:
-        raise ValueError("Allowed actions are click, type_text, and press_key.")
+    if action not in {"click", "hover", "type_text", "press_key"}:
+        raise ValueError("Allowed actions are click, hover, type_text, and press_key.")
     w = _window(window_id)
-    if action in {"click", "type_text"}:
+    if action in {"click", "hover", "type_text"}:
         if not control_name and not automation_id:
             raise ValueError("Provide an exact control_name or automation_id from /ui/inspect.")
         matches = []
@@ -571,6 +571,17 @@ def perform_action(data):
                 if data.get("confirmed") is not True:
                     return {"success": False, "requires_confirmation": True, "message": "This control may send, submit, publish, delete, purchase, or transfer. Confirm the exact action in Visionary Nexus before continuing."}
             control.click_input()
+        elif action == "hover":
+            import time
+            w.restore()
+            w.set_focus()
+            time.sleep(0.12)
+            if _foreground_root_handle() != w.handle:
+                raise RuntimeError("The selected app window is not in the foreground. No hover was sent.")
+            control.move_mouse_input()
+            time.sleep(0.18)
+            if _foreground_root_handle() != w.handle:
+                raise RuntimeError("The selected app window lost foreground focus during hover.")
         else:
             text = data.get("text")
             if not isinstance(text, str) or not text or len(text) > 2000:
