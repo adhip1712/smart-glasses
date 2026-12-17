@@ -25,6 +25,11 @@ from pydantic import BaseModel
 
 from groq import Groq
 
+try:
+    from backend.services.ai_integrity import evaluate_integrity
+except ImportError:
+    from services.ai_integrity import evaluate_integrity
+
 from sqlalchemy.orm import Session
 
 try:
@@ -1235,6 +1240,28 @@ app.include_router(youtube_oauth_router)
 app.include_router(social_auth_router)
 app.include_router(whatsapp_router)
 
+try:
+    from backend.universal_app_control_api import (
+        router as universal_app_control_router,
+        check_activity_integrity,
+        plan_universal_agent_workflow,
+        summarize_universal_agent_research,
+        draft_universal_agent_artifact,
+        desktop_agent_plan,
+        desktop_website_visual_match,
+    )
+except ImportError:
+    from universal_app_control_api import (
+        router as universal_app_control_router,
+        check_activity_integrity,
+        plan_universal_agent_workflow,
+        summarize_universal_agent_research,
+        draft_universal_agent_artifact,
+        desktop_agent_plan,
+        desktop_website_visual_match,
+    )
+app.include_router(universal_app_control_router)
+
 
 # =========================================================
 # DEVICE LIFECYCLE ROUTES
@@ -1344,6 +1371,7 @@ app.add_middleware(
         "http://localhost:5174",
         "http://127.0.0.1:5174",
         "https://visionary-vexus.vercel.app",
+        "https://visionary-nexus-theta.vercel.app",
         "https://minin-smart.vercel.app",
         "https://localhost",
         "capacitor://localhost",
@@ -1368,6 +1396,7 @@ app.add_middleware(
 class AskRequest(BaseModel):
     message: str
     conversation_id: int
+    activity_context: dict | None = None
 
 
 class ConversationCreate(BaseModel):
@@ -3232,6 +3261,15 @@ def classify_feature_intent(request: dict):
     active_tab = str(context.get("active_tab") or "").strip().lower()
     if not message:
         return {"intent": "general", "action": "none", "destination": "", "query": "", "polished_text": ""}
+    activity_context = request.get("activity_context") if isinstance(request.get("activity_context"), dict) else {}
+    if message:
+        integrity = evaluate_integrity(message, activity_context)
+        if integrity.decision != "allow":
+            return {
+                "intent": "general", "action": "none", "destination": "",
+                "query": "", "polished_text": "", "integrity": integrity.to_dict(),
+                "response": integrity.alternative,
+            }
     normalized_fallback = " ".join(message.lower().split())
     # Deterministic Windows alarm routing: never send alarm requests to ordinary chat.
     if re.search(r"\\b(?:set|create|make|schedule)\\s+(?:an?\\s+)?alar(?:a)?m\\b|\\bset\\s+(?:an?\\s+)?(?:wake[- ]?up\\s+)?alar(?:a)?m\\b", normalized_fallback):
@@ -3848,6 +3886,14 @@ def ask(
 
             "source":
                 "FastAPI",
+        }
+
+    integrity = evaluate_integrity(message, request.activity_context or {})
+    if integrity.decision != "allow":
+        return {
+            "response": integrity.alternative,
+            "source": "AI Integrity",
+            "integrity": integrity.to_dict(),
         }
 
     classification = classify_user_command(message)
