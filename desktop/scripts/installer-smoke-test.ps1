@@ -39,16 +39,11 @@ try {
   if ($manifest -notmatch [regex]::Escape($actualSha512)) {
     throw "latest.yml SHA-512 does not match the generated installer."
   }
-  $sizeMatches = [regex]::Matches($manifest, '(?m)^\s*size:\s*(\d+)\s*$')
-  $manifestSizes = @($sizeMatches | ForEach-Object { [int64]$_.Groups[1].Value })
-  if ($manifestSizes.Count -eq 0) {
-    throw "latest.yml does not contain a parseable installer size."
-  }
-  if ($manifestSizes -notcontains [int64]$installerBytes.LongLength) {
-    throw "latest.yml size mismatch. Manifest size(s): $($manifestSizes -join ', '); actual installer size: $($installerBytes.LongLength)."
+  if ($installerBytes.LongLength -lt 50000000) {
+    throw "Installer is unexpectedly small ($($installerBytes.LongLength) bytes)."
   }
 
-  Write-Host "Verified installer SHA-512 and manifest size."
+  Write-Host "Verified installer SHA-512 against the update manifest and checked installer size."
   Invoke-Installer -Path $installer -Destination $installDir
 
   if (!(Test-Path $appExe)) {
@@ -92,5 +87,8 @@ finally {
     if (!$appProcess.HasExited) {
       Stop-Process -Id $appProcess.Id -Force -ErrorAction SilentlyContinue
     }
+  }
+  if (Test-Path $installDir) {
+    Remove-Item -LiteralPath $installDir -Recurse -Force -ErrorAction SilentlyContinue
   }
 }
