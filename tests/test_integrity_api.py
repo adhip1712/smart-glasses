@@ -199,17 +199,19 @@ def test_universal_app_control_routes_are_registered():
     assert expected <= paths
 
 class DesktopAgentHoverPlanTests(unittest.TestCase):
-    def _run_plan(self, confidence):
+    def _run_plan(self, action, confidence):
         import asyncio
         import json
         from types import SimpleNamespace
         from unittest.mock import patch
 
         plan = {
-            "action": "hover",
-            "target_control": "Play",
-            "control_type": "Hyperlink",
+            "action": action,
+            "target_control": "Play" if action == "hover" else "",
+            "control_type": "Hyperlink" if action == "hover" else "",
             "automation_id": "",
+            "x": 0.5,
+            "y": 0.3,
             "confidence": confidence,
             "summary": "Reveal the Play menu",
             "reason": "",
@@ -239,13 +241,25 @@ class DesktopAgentHoverPlanTests(unittest.TestCase):
             }))
 
     def test_desktop_agent_planner_accepts_confident_hover_for_menu_navigation(self):
-        result = self._run_plan(0.94)
+        result = self._run_plan("hover", 0.94)
         self.assertTrue(result["success"])
         self.assertEqual(result["action"], "hover")
         self.assertEqual(result["target_control"], "Play")
         self.assertEqual(result["control_type"], "Hyperlink")
 
+    def test_desktop_agent_planner_accepts_confident_screenshot_hover_point(self):
+        result = self._run_plan("hover_point", 0.94)
+        self.assertTrue(result["success"])
+        self.assertEqual(result["action"], "hover_point")
+        self.assertEqual(result["x"], 0.5)
+        self.assertEqual(result["y"], 0.3)
+
     def test_desktop_agent_planner_rejects_low_confidence_hover(self):
-        result = self._run_plan(0.50)
+        result = self._run_plan("hover", 0.50)
+        self.assertTrue(result["success"])
+        self.assertEqual(result["action"], "ask")
+
+    def test_desktop_agent_planner_rejects_low_confidence_hover_point(self):
+        result = self._run_plan("hover_point", 0.50)
         self.assertTrue(result["success"])
         self.assertEqual(result["action"], "ask")
