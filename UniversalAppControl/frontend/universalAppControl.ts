@@ -48,11 +48,12 @@ const CATALOG: Array<{ name: string; category: AppCategory; aliases: string[]; u
   { name: 'Notion', category: 'productivity', aliases: ['notion'], url: 'https://www.notion.so/' },
   { name: 'Instagram', category: 'messaging', aliases: ['instagram', 'insta'], url: 'https://www.instagram.com/' },
   { name: 'Canva', category: 'productivity', aliases: ['canva'], url: 'https://www.canva.com/' },
-  { name: 'GeoGuessr', category: 'games', aliases: ['geoguessr', 'geo guessr', 'geoguesser', 'geo guesser', 'geogusser'], url: 'https://www.geoguessr.com/' },
+  { name: 'GeoGuessr', category: 'games', aliases: ['geoguessr', 'geo guessr', 'geoguesser', 'geo guesser', 'geogusser', 'geogussr'], url: 'https://www.geoguessr.com/' },
   { name: 'Infinite Craft', category: 'games', aliases: ['infinite craft', 'infinitecraft'], url: 'https://neal.fun/infinite-craft/' },
   { name: 'The Password Game', category: 'games', aliases: ['the password game', 'password game'], url: 'https://neal.fun/password-game/' },
   { name: 'Spend Bill Gates’ Money', category: 'games', aliases: ['spend bill gates money', 'bill gates money'], url: 'https://neal.fun/spend/' },
   { name: 'The Deep Sea', category: 'games', aliases: ['the deep sea', 'deep sea'], url: 'https://neal.fun/deep-sea/' },
+  { name: 'Chess.com', category: 'games', aliases: ['chess', 'chess.com', 'chess website'], url: 'https://www.chess.com/' },
   { name: 'Clock', category: 'other', aliases: ['clock', 'windows clock', 'alarm', 'alarms'] },
 ]
 const readMemory = (): AppMemory => {
@@ -105,6 +106,8 @@ export function rememberSuccessfulAppAction(name: string, category: AppCategory,
     try {
       localStorage.setItem('visionary-target-app-name-v1', name)
       localStorage.removeItem('visionary-target-website-domain-v1')
+      localStorage.removeItem(ACTIVE_ACTIVITY_CONTEXT_KEY)
+      localStorage.removeItem('visionary-opened-website-context-v1')
     } catch { /* retain in-memory app context */ }
   }
 }
@@ -147,7 +150,7 @@ export function parseUniversalAppCommand(input: string): { action: 'open' | 'sea
   if (!match) return null
   const phrase = match[1].trim()
   if (/^(?:play|listen to)\s+/i.test(text)) return null
-  const explicit = text.match(/^(?:please\s+)?(?:open|ope|opn|opne|launch|start|go to|visit|show me|take me to)\s+(.+)$/i)
+  const explicit = text.match(/^(?:please\s+)?(?:open|ope|opeen|opn|opne|launch|start|go to|visit|show me|take me to)\s+(.+)$/i)
   if (!explicit) return null
   const target = explicit[1].replace(/\s+(?:app|website|site|web site)$/i, '').trim()
   if (!target) return null
@@ -193,13 +196,80 @@ export function normalizeWebsiteTarget(raw: string): string | null {
   } catch { return null }
 }
 export type WebsiteInspection = { window_id: string; title: string; process_name: string; visible_text: string[]; controls: Array<{ name: string; control_type: string; automation_id?: string; enabled: boolean }> }
+type ActivityContextSnapshot = Partial<WebsiteInspection> & {
+  app_name?: string
+  website?: string
+  page_title?: string
+  rules?: string
+  activity_status?: string
+}
+const ACTIVE_ACTIVITY_CONTEXT_KEY = 'visionary-active-app-context-v1'
+
+export function getCurrentActivityContext(snapshot?: ActivityContextSnapshot): Record<string, unknown> | undefined {
+  let appName = ''
+  let website = ''
+  let storedContext: ActivityContextSnapshot = {}
+  let storedInspection: Partial<WebsiteInspection> = {}
+  try {
+    appName = localStorage.getItem('visionary-target-app-name-v1') || getLastOpenedApp() || ''
+    website = localStorage.getItem('visionary-target-website-domain-v1') || ''
+    storedContext = JSON.parse(localStorage.getItem(ACTIVE_ACTIVITY_CONTEXT_KEY) || '{}') as ActivityContextSnapshot
+    storedInspection = JSON.parse(localStorage.getItem('visionary-opened-website-context-v1') || '{}') as Partial<WebsiteInspection>
+  } catch { /* use the in-memory app context when storage is unavailable */ }
+
+  const page: ActivityContextSnapshot = snapshot || (Object.keys(storedContext).length ? storedContext : storedInspection)
+  const pageTitle = String(page.page_title || page.title || '')
+  const visibleText = Array.isArray(page.visible_text) ? page.visible_text.map(String).slice(0, 100) : []
+  const controls = Array.isArray(page.controls) ? page.controls.slice(0, 120) : []
+  const evidence = [pageTitle, ...visibleText, ...controls.map(control => String(control?.name || ''))].join(' ')
+  const explicitActivityState = /\b(?:in progress|ongoing|underway|time remaining|remaining time|question\s+\d+\s+of\s+\d+|(?:live|timed|proctored)\s+(?:\w+\s+){0,2}(?:assessment|test|exam|competition|contest|match|round|challenge|quiz|task|activity|attempt))\b/i.test(evidence)
+  const rules = [
+    String(page.rules || storedContext.rules || ''),
+    ...visibleText.filter(line => /\b(?:ai|artificial intelligence|outside assistance|independent work|unaided|closed book|not allowed|prohibited|permitted|allowed)\b/i.test(line)),
+  ].filter(Boolean).join('\n').slice(0, 2400)
+  if (!appName && !website && !pageTitle && visibleText.length === 0 && controls.length === 0) return undefined
+
+  return {
+    app_name: String(page.app_name || appName || ''),
+    website: String(page.website || website || ''),
+    page_title: pageTitle,
+    visible_text: visibleText.join(' ').slice(0, 6000),
+    accessible_controls: controls.map(control => String(control?.name || '')).filter(Boolean).join(' ').slice(0, 3000),
+    activity_status: explicitActivityState ? String(page.activity_status || storedContext.activity_status || 'in_progress') : 'unknown',
+    rules,
+  }
+}
+
+function rememberActivityContext(snapshot: ActivityContextSnapshot): Record<string, unknown> {
+  const context = getCurrentActivityContext(snapshot) || {}
+  try { localStorage.setItem(ACTIVE_ACTIVITY_CONTEXT_KEY, JSON.stringify(context)) } catch { /* context remains available for this request */ }
+  return context
+}
+
+async function integrityMessage(
+  message: string,
+  activityContext: Record<string, unknown> | undefined,
+): Promise<string> {
+  const response = await apiFetch('/api/integrity/check', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ message, activity_context: activityContext }),
+  })
+  const result = await response.json().catch(() => null)
+  if (!response.ok || !result?.success) {
+    throw new Error(String(result?.error || result?.detail || 'The activity integrity check failed.'))
+  }
+  if (result.allowed) return ''
+  return String(result.response || 'I need to clarify whether AI assistance is allowed for this activity.')
+}
+
 export async function executeUniversalAppCommand(input: string, activity?: string): Promise<{ handled: boolean; message?: string; websiteInspection?: WebsiteInspection }> {
   const text = input.trim()
   if (/^(?:please\s+)?(?:inspect|analyze|describe|explain)\s+(?:(?:this|the|current)\s+)?(?:website|site|page)(?:\s+(?:again|for me))?[.!?]*$/i.test(text)) {
     try {
       const inspection = await companionJson('/website/inspect')
       if (!inspection?.success || !inspection.window_id) {
-        return { handled: true, message: inspection?.error || 'Windows Companion could not inspect the active website. Bring the site to the foreground in your browser and try again.' }
+        return { handled: true, message: inspection?.error || 'Universal App Control could not inspect the active website. Bring the site to the foreground in your browser and try again.' }
       }
       const websiteInspection: WebsiteInspection = {
         window_id: String(inspection.window_id),
@@ -209,9 +279,9 @@ export async function executeUniversalAppCommand(input: string, activity?: strin
         controls: Array.isArray(inspection.controls) ? inspection.controls.slice(0, 100) : [],
       }
       try { localStorage.setItem('visionary-opened-website-context-v1', JSON.stringify(websiteInspection)) } catch { /* keep inspection for this response */ }
-      return { handled: true, message: 'Inspected the active browser page through Windows Companion.', websiteInspection }
+      return { handled: true, message: 'Inspected the active browser page through Universal App Control.', websiteInspection }
     } catch (error) {
-      return { handled: true, message: 'I could not inspect the active website. ' + (error instanceof Error ? error.message : 'Check the Windows Companion.') }
+      return { handled: true, message: 'I could not inspect the active website. ' + (error instanceof Error ? error.message : 'Check the Universal App Control.') }
     }
   }
   const search = text.match(/^(?:please\s+)?(?:search|find|look up)\s+(?:(youtube|google|reddit|maps|x|twitter|spotify)\s+for\s+(.+)|(.+?)\s+(?:on|in)\s+(youtube|google|reddit|maps|x|twitter|spotify))[.!?]*$/i)
@@ -226,7 +296,7 @@ export async function executeUniversalAppCommand(input: string, activity?: strin
         rememberSuccessfulAppAction('Spotify', 'music', 'search')
         return { handled: true, message: 'Searched Spotify for “' + query + '” in its search field.' }
       } catch (error) {
-        return { handled: true, message: 'I could not search Spotify. ' + (error instanceof Error ? error.message : 'Check the Windows companion.') }
+        return { handled: true, message: 'I could not search Spotify. ' + (error instanceof Error ? error.message : 'Check the desktop automation engine.') }
       }
     }
     const urls: Record<string, string> = {
@@ -238,17 +308,13 @@ export async function executeUniversalAppCommand(input: string, activity?: strin
       twitter: 'https://x.com/search?q=',
     }
     try {
-      const response = await fetch('http://127.0.0.1:8765/open-url', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ url: urls[provider] + encodeURIComponent(query) }),
-      })
-      const result = await response.json().catch(() => null)
-      if (!response.ok || !result?.success) throw new Error(result?.error || 'The Windows companion could not open the search.')
+      const result = await companionJson('/open-url', 'POST', { url: urls[provider] + encodeURIComponent(query) })
+      if (!result?.success) throw new Error(result?.error || 'The desktop automation engine could not open the search.')
       const display = provider === 'x' || provider === 'twitter' ? 'X' : provider === 'maps' ? 'Google Maps' : provider[0].toUpperCase() + provider.slice(1)
       rememberSuccessfulAppAction(display, provider === 'youtube' ? 'video' : provider === 'maps' ? 'maps' : 'browser', 'search')
       return { handled: true, message: 'Opened ' + display + ' search results for “' + query + '”.' }
     } catch (error) {
-      return { handled: true, message: 'I could not open that search. ' + (error instanceof Error ? error.message : 'Check the Windows companion.') }
+      return { handled: true, message: 'I could not open that search. ' + (error instanceof Error ? error.message : 'Check the desktop automation engine.') }
     }
   }
   const contextual = text.match(/^(?:open|reopen|switch to|go back to)\s+(?:it|that app|the last app)(?:\s+again)?[.!?]*$/i)
@@ -266,12 +332,8 @@ export async function executeUniversalAppCommand(input: string, activity?: strin
     // no native app is available or the user explicitly asked for the site.
     if (!forceWebsite) {
       try {
-        const nativeResponse = await fetch('http://127.0.0.1:8765/launch', {
-          method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ app: app.name }),
-        })
-        const nativeResult = await nativeResponse.json().catch(() => null)
-        if (nativeResponse.ok && nativeResult?.success) {
+        const nativeResult = await companionJson('/launch', 'POST', { app: app.name }).catch(() => null)
+        if (nativeResult?.success) {
           rememberSuccessfulAppAction(app.name, app.category, 'open', app.aliases)
           return { handled: true, message: `Opened ${nativeResult.app || app.name} in its Windows app.${correctionNote}` }
         }
@@ -281,22 +343,20 @@ export async function executeUniversalAppCommand(input: string, activity?: strin
     }
     if (app.url) {
       try {
-        const response = await fetch('http://127.0.0.1:8765/open-url', {
-          method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ url: app.url }),
-        })
-        const result = await response.json().catch(() => null)
-        if (!response.ok || !result?.success) throw new Error(result?.error || 'The Windows companion could not open the website.')
+        const result = await companionJson('/open-url', 'POST', { url: app.url })
+        if (!result?.success) throw new Error(result?.error || 'The desktop automation engine could not open the website.')
         rememberSuccessfulAppAction(app.name, app.category, 'open', app.aliases)
         // The app was opened as a website, so remember its domain as the active
         // target. Do not leave an older website (for example chess.com) selected.
         try {
           localStorage.setItem('visionary-target-website-domain-v1', new URL(app.url).hostname)
           localStorage.removeItem('visionary-target-app-name-v1')
+          localStorage.removeItem(ACTIVE_ACTIVITY_CONTEXT_KEY)
+          localStorage.removeItem('visionary-opened-website-context-v1')
         } catch { /* the successful open remains valid without persisted targeting */ }
         return { handled: true, message: 'Opened ' + app.name + ' in your Chrome profile.' + correctionNote }
       } catch (error) {
-        return { handled: true, message: `I couldn't open ${app.name}. ${error instanceof Error ? error.message : 'Check the Windows companion.'}` }
+        return { handled: true, message: `I couldn't open ${app.name}. ${error instanceof Error ? error.message : 'Check the desktop automation engine.'}` }
       }
     }
     return { handled: true, message: `I couldn't find an installed Windows app for ${app.name}.` }
@@ -341,7 +401,7 @@ export async function executeUniversalAppCommand(input: string, activity?: strin
     const suggestion = correctedFrom ? null : suggestKnownDomain(domain)
     if (suggestion && suggestion !== domain) {
       const sameSuffix = domain.split('.').slice(-1)[0] === suggestion.split('.').slice(-1)[0]
-      const highConfidence = sameSuffix && domainDistance(domain, suggestion) === 1
+      const highConfidence = (sameSuffix && domainDistance(domain, suggestion) === 1) || (domain.endsWith('.come') && suggestion === domain.slice(0, -1))
       if (highConfidence) {
         const corrected = await companionJson('/website/resolve', 'POST', { domain: suggestion }).catch(() => null)
         if (corrected?.success) {
@@ -356,22 +416,20 @@ export async function executeUniversalAppCommand(input: string, activity?: strin
       }
     }
     try {
-      const response = await fetch('http://127.0.0.1:8765/website/resolve', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ domain }),
-      })
-      const result = await response.json().catch(() => null)
-      if (!response.ok || !result?.success) {
+      const result = await companionJson('/website/resolve', 'POST', { domain })
+      if (!result?.success) {
         return { handled: true, message: `I couldn't verify that ${domain} resolves. I haven't redirected you to another website.` }
       }
-      const opened = await fetch('http://127.0.0.1:8765/open-url', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url }),
-      })
-      const openedResult = await opened.json().catch(() => null)
-      if (!opened.ok || !openedResult?.success) throw new Error(openedResult?.error || 'Open failed.')
+      const openedResult = await companionJson('/open-url', 'POST', { url })
+      if (!openedResult?.success) throw new Error(openedResult?.error || 'Open failed.')
       rememberSuccessfulAppAction(domain, 'browser', 'open')
       // Remember the intended website independently of whichever tab is focused
       // while the user types the next command into Visionary Nexus.
-      try { localStorage.setItem('visionary-target-website-domain-v1', domain) } catch { /* target can still be opened */ }
+      try {
+        localStorage.setItem('visionary-target-website-domain-v1', domain)
+        localStorage.removeItem(ACTIVE_ACTIVITY_CONTEXT_KEY)
+        localStorage.removeItem('visionary-opened-website-context-v1')
+      } catch { /* target can still be opened */ }
       const correctionNote = correctedFrom ? (' I corrected ' + correctedFrom + ' to ' + domain + ' after the corrected domain resolved.') : ''
       // A plain website-open command ends once navigation is confirmed.
       // Page inspection and visual matching belong only to follow-up activity commands.
@@ -397,25 +455,22 @@ export async function executeUniversalAppCommand(input: string, activity?: strin
         try { localStorage.setItem('visionary-opened-website-context-v1', JSON.stringify(websiteInspection)) } catch { /* website remains open */ }
         return {
           handled: true,
-          message: `Opened ${domain}.${correctionNote} I inspected the active browser tab through Windows Companion. I’ll describe only the visible text and controls it exposed.`,
+          message: `Opened ${domain}.${correctionNote} I inspected the active browser tab through Universal App Control. I’ll describe only the visible text and controls it exposed.`,
           websiteInspection,
         }
       }
-      return { handled: true, message: `Opened ${domain}.${correctionNote} The page is open, but Windows Companion could not inspect its accessible controls. I won't guess what the website contains. Bring the page to the foreground and ask me to inspect it again.` }
+      return { handled: true, message: `Opened ${domain}.${correctionNote} The page is open, but Universal App Control could not inspect its accessible controls. I won't guess what the website contains. Bring the page to the foreground and ask me to inspect it again.` }
     } catch (error) {
       return { handled: true, message: `I couldn't verify or open ${domain}. ${error instanceof Error ? error.message : 'The local companion is unavailable.'}` }
     }
   }
   try {
-    const response = await fetch('http://127.0.0.1:8765/launch', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ app: rawTarget }),
-    })
-    const result = await response.json().catch(() => null)
-    if (!response.ok || !result?.success) throw new Error(result?.error || `${rawTarget} was not found among installed applications.`)
+    const result = await companionJson('/launch', 'POST', { app: rawTarget })
+    if (!result?.success) throw new Error(result?.error || `${rawTarget} was not found among installed applications.`)
     rememberSuccessfulAppAction(String(result.app || rawTarget), 'other', 'open')
     return { handled: true, message: `Opened ${result.app || rawTarget} on Windows.` }
   } catch (error) {
-    return { handled: true, message: `I couldn't find or open ${rawTarget}. ${error instanceof Error ? error.message : 'Check the Windows companion.'}` }
+    return { handled: true, message: `I couldn't find or open ${rawTarget}. ${error instanceof Error ? error.message : 'Check the desktop automation engine.'}` }
   }
 }
 
@@ -468,7 +523,7 @@ export async function executeAiWindowsAgent(input: string, readinessOnly = false
         return { handled: true, message: 'I found more than one foreground application. Open the exact app you want me to control, then try again.' }
       }
     } catch {
-      return { handled: true, message: 'Windows Companion is unavailable. Start the UniversalAppControl Windows Companion before asking me to control an app.' }
+      return { handled: true, message: 'Universal App Control is unavailable. Start the UniversalAppControl Universal App Control before asking me to control an app.' }
     }
   }
   if (!domain && !appName) return { handled: true, message: 'I could not identify an active website or desktop app to control. Open the target first, or tell me which app or website to use.' }
@@ -497,7 +552,7 @@ export async function executeAiWindowsAgent(input: string, readinessOnly = false
       }
       if (!activated?.success) return { handled: true, message: 'I could not activate your last target website (' + domain + ') after waiting for the browser tab to appear. I did not inspect or interact with the Visionary Nexus tab. ' + activationError }
       const inspection = await companionJson('/website/inspect')
-      if (!inspection?.success || !inspection.window_id) return { handled: true, message: 'Windows Companion could not inspect the target website. The Visionary Nexus tab was not used as a fallback.' }
+      if (!inspection?.success || !inspection.window_id) return { handled: true, message: 'Universal App Control could not inspect the target website. The Visionary Nexus tab was not used as a fallback.' }
       windowId = String(inspection.window_id)
       pageTitle = String(inspection.title || domain)
       visibleText = Array.isArray(inspection.visible_text) ? inspection.visible_text.slice(0, 100) : []
@@ -513,7 +568,7 @@ export async function executeAiWindowsAgent(input: string, readinessOnly = false
       }
       windowId = String(matches[0].window_id)
       const inspection = await companionJson('/ui/inspect', 'POST', { window_id: windowId })
-      if (!inspection?.success) return { handled: true, message: 'Windows Companion could not inspect ' + appName + '. ' + String(inspection?.error || '') }
+      if (!inspection?.success) return { handled: true, message: 'Universal App Control could not inspect ' + appName + '. ' + String(inspection?.error || '') }
       pageTitle = String(inspection.title || appName)
       controls = Array.isArray(inspection.controls) ? inspection.controls.slice(0, 120) : []
     }
@@ -553,7 +608,14 @@ export async function executeAiWindowsAgent(input: string, readinessOnly = false
         if (verificationGate) return { handled: true, message: 'The website is showing a verification or consent step. Complete it yourself on the page, then tell me to continue. I will inspect the page again.' }
       }
       const screenshot = await companionJson('/ui/screenshot', 'POST', { window_id: windowId })
-      if (!screenshot?.success || !screenshot?.image_base64) return { handled: true, message: 'Windows Companion could not capture the target app for AI inspection.' }
+      if (!screenshot?.success || !screenshot?.image_base64) return { handled: true, message: 'Universal App Control could not capture the target app for AI inspection.' }
+      const activityContext = rememberActivityContext({
+        app_name: appName || pageTitle,
+        website: domain,
+        title: pageTitle,
+        visible_text: visibleText,
+        controls,
+      })
 
       // Deterministic, exact-label path for ordinary game-menu navigation.
       // This avoids depending on a vision-model response for a clearly exposed
@@ -565,13 +627,15 @@ export async function executeAiWindowsAgent(input: string, readinessOnly = false
         if (blockedByGate) return { handled: true, message: 'Sign-in is required to start this game. Please sign in to GeoGuessr, then tell me to continue. I will inspect the page again before clicking Start Game.' }
         const startButtons = controls.filter((item: any) => item.enabled && String(item.name || '').trim().toLocaleLowerCase() === 'start game' && String(item.control_type || '').toLocaleLowerCase() === 'button')
         if (startButtons.length === 1) {
+          const policyMessage = await integrityMessage(goal, activityContext)
+          if (policyMessage) return { handled: true, message: policyMessage }
           const target = startButtons[0]
           const clicked = await companionJson('/ui/action', 'POST', {
             window_id: windowId, action: 'click', control_name: String(target.name),
             control_type: String(target.control_type), automation_id: String(target.automation_id || ''), app: pageTitle,
           })
           if (clicked?.requires_confirmation) return { handled: true, message: String(clicked.message || 'The Start Game action needs your confirmation.') }
-          if (!clicked?.success) return { handled: true, message: 'I found the exact Start Game button, but Windows Companion could not activate it. ' + String(clicked?.error || '') }
+          if (!clicked?.success) return { handled: true, message: 'I found the exact Start Game button, but Universal App Control could not activate it. ' + String(clicked?.error || '') }
           await new Promise(resolve => window.setTimeout(resolve, 1200))
           const after = isWebsite
             ? await companionJson('/website/inspect', 'POST', { window_id: windowId }).catch(() => null)
@@ -595,6 +659,7 @@ export async function executeAiWindowsAgent(input: string, readinessOnly = false
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           goal, page_title: pageTitle, visible_text: visibleText, accessible_controls: controls,
+          activity_context: activityContext,
           image_data_url: 'data:image/jpeg;base64,' + screenshot.image_base64,
           action_history: history, phase: readinessOnly ? 'automatic page readiness inspection' : (step === 0 ? 'understand and act' : 'reassess the updated screen'),
         }),
@@ -618,7 +683,7 @@ export async function executeAiWindowsAgent(input: string, readinessOnly = false
       if (action === 'complete') {
         if (readinessOnly) return { handled: true, message: String(plan.summary || 'The website page is ready. I inspected the current screen and found no blocking sign-in, verification, or advertisement overlay.') }
         if (!executed) return { handled: false }
-        return { handled: true, message: 'Completed: ' + (summary || 'the requested task') + '. Windows Companion refreshed the target screen after each action.' }
+        return { handled: true, message: 'Completed: ' + (summary || 'the requested task') + '. Universal App Control refreshed the target screen after each action.' }
       }
       if (action === 'ask') return { handled: true, message: String(plan.summary || plan.reason || 'I need one clarification before acting.') }
       if (action === 'confirm') {
@@ -660,14 +725,14 @@ export async function executeAiWindowsAgent(input: string, readinessOnly = false
         const key = String(plan.direction).toLowerCase() === 'up' ? 'PAGEUP' : 'PAGEDOWN'
         result = await companionJson('/ui/action', 'POST', { window_id: windowId, action: 'press_key', key })
       }
-      if (!result?.success) return { handled: true, message: 'Windows Companion could not complete the planned action. ' + String(result?.error || result?.message || 'The action failed.') }
+      if (!result?.success) return { handled: true, message: 'Universal App Control could not complete the planned action. ' + String(result?.error || result?.message || 'The action failed.') }
       executed++
       history.push({ action, summary })
       await new Promise(resolve => window.setTimeout(resolve, 650))
     }
     return { handled: true, message: 'I performed ' + executed + ' action(s), but the AI did not yet verify the final result. I stopped rather than claiming completion.' }
   } catch (error) {
-    return { handled: true, message: 'The AI Windows agent stopped safely. ' + (error instanceof Error ? error.message : 'Check that Windows Companion is running.') }
+    return { handled: true, message: 'The AI Windows agent stopped safely. ' + (error instanceof Error ? error.message : 'Check that Universal App Control is running.') }
   }
 }
 
@@ -693,11 +758,11 @@ export async function executeWebsiteMusicCommand(
     return { success: false, opened: false, playbackStarted: false, verified: false, message: provider + ' playback controls are not integrated yet.' }
   }
   const base = bases[key]
-  if (!base) return { success: false, opened: false, playbackStarted: false, verified: false, message: provider + ' does not have a Windows Companion music adapter yet.' }
+  if (!base) return { success: false, opened: false, playbackStarted: false, verified: false, message: provider + ' does not have a Universal App Control music adapter yet.' }
   const url = action === 'open' || !query ? homes[key] : base + encodeURIComponent(query)
   try {
     const opened = await companionJson('/open-url', 'POST', { url })
-    if (!opened?.success) throw new Error(opened?.error || 'The Windows Companion did not confirm the website opening.')
+    if (!opened?.success) throw new Error(opened?.error || 'The Universal App Control did not confirm the website opening.')
     if (action !== 'play') {
       return { success: true, opened: true, playbackStarted: false, verified: true, message: 'Opened ' + provider + (query ? ' search for “' + query + '”.' : '.') }
     }
@@ -707,7 +772,7 @@ export async function executeWebsiteMusicCommand(
     const candidates = (Array.isArray(windowsData?.windows) ? windowsData.windows : [])
       .filter((item: any) => String(item.title || '').toLocaleLowerCase().includes(host.split('.')[0]))
     if (candidates.length !== 1) {
-      return { success: false, opened: true, playbackStarted: false, verified: false, message: 'Opened ' + provider + ' search for “' + query + '”, but Windows Companion could not identify one browser window to control.' }
+      return { success: false, opened: true, playbackStarted: false, verified: false, message: 'Opened ' + provider + ' search for “' + query + '”, but Universal App Control could not identify one browser window to control.' }
     }
     const inspected = await companionJson('/ui/inspect', 'POST', { window_id: candidates[0].window_id })
     const playControls = (Array.isArray(inspected?.controls) ? inspected.controls : [])
@@ -733,10 +798,10 @@ export async function executeWebsiteMusicCommand(
         /^(?:pause|pause playback|pause video|pause music)(?:\b|\s|$)/i.test(String(control.name || '').trim()))
     const verified = pauseControls.length === 1
     return verified
-      ? { success: true, opened: true, playbackStarted: true, verified: true, message: 'Playback verified on ' + provider + ' for “' + query + '”. Windows Companion sees the active Pause control.' }
+      ? { success: true, opened: true, playbackStarted: true, verified: true, message: 'Playback verified on ' + provider + ' for “' + query + '”. Universal App Control sees the active Pause control.' }
       : { success: false, opened: true, playbackStarted: false, verified: false, message: 'The companion clicked Play on ' + provider + ', but it could not verify an active Pause state. Playback may not have started, so I will not claim it is playing.' }
   } catch (error) {
-    return { success: false, opened: false, playbackStarted: false, verified: false, message: 'I could not control ' + provider + '. ' + (error instanceof Error ? error.message : 'Check the Windows Companion.') }
+    return { success: false, opened: false, playbackStarted: false, verified: false, message: 'I could not control ' + provider + '. ' + (error instanceof Error ? error.message : 'Check the Universal App Control.') }
   }
 }
 export async function executeWindowsUiCommand(input: string): Promise<{ handled: boolean; message?: string }> {
@@ -768,12 +833,21 @@ export async function executeWindowsUiCommand(input: string): Promise<{ handled:
     try {
       const site = await companionJson('/website/inspect')
       if (!site?.success || !site.window_id) return { handled: true, message: 'I could not inspect the active website. Open the design page in the foreground and try again.' }
+      const currentContext = getCurrentActivityContext({
+        title: String(site.title || 'Website'),
+        visible_text: Array.isArray(site.visible_text) ? site.visible_text.slice(0, 100) : [],
+        controls: Array.isArray(site.controls) ? site.controls.slice(0, 120) : [],
+      })
+      const policyMessage = await integrityMessage(text, currentContext)
+      if (policyMessage) return { handled: true, message: policyMessage }
       const locate = async (target: string, mode: 'activity' | 'draggable_item' | 'drop_target' = 'activity') => {
         const shot = await companionJson('/ui/screenshot', 'POST', { window_id: site.window_id })
         if (!shot?.success || !shot.image_base64) throw new Error('The website screenshot was unavailable.')
         const response = await apiFetch('/api/desktop/website/visual-match', {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ requested_activity: target, locate_mode: mode, page_title: site.title,
+            visible_text: Array.isArray(site.visible_text) ? site.visible_text.slice(0, 100) : [],
+            activity_context: currentContext,
             accessible_controls: Array.isArray(site.controls) ? site.controls.slice(0, 80) : [],
             image_data_url: 'data:image/jpeg;base64,' + shot.image_base64 }),
         })
@@ -784,13 +858,13 @@ export async function executeWindowsUiCommand(input: string): Promise<{ handled:
       if (presentPhone) {
         const target = await locate('the Present button for presenting the finished iPhone design')
         const clicked = await companionJson('/ui/click-point', 'POST', { window_id: site.window_id, x: target.x, y: target.y })
-        if (!clicked?.success) throw new Error('Windows Companion could not click the Present control.')
+        if (!clicked?.success) throw new Error('Universal App Control could not click the Present control.')
         await new Promise(resolve => window.setTimeout(resolve, 900))
         const after = await companionJson('/website/inspect').catch(() => null)
         const shot = await companionJson('/ui/screenshot', 'POST', { window_id: String(after?.window_id || site.window_id) })
         const verifyResponse = await apiFetch('/api/desktop/website/visual-match', {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ requested_activity: 'Present the iPhone design', verification_goal: 'The website has entered a presentation or preview state for the designed phone, rather than still showing the editable design canvas.', verify_after_click: true, page_title: String(after?.title || site.title), accessible_controls: after?.controls || [], image_data_url: 'data:image/jpeg;base64,' + shot.image_base64 }),
+          body: JSON.stringify({ requested_activity: 'Present the iPhone design', verification_goal: 'The website has entered a presentation or preview state for the designed phone, rather than still showing the editable design canvas.', verify_after_click: true, page_title: String(after?.title || site.title), visible_text: after?.visible_text || site.visible_text || [], activity_context: getCurrentActivityContext({ title: String(after?.title || site.title), visible_text: after?.visible_text || site.visible_text || [], controls: after?.controls || site.controls || [] }), accessible_controls: after?.controls || [], image_data_url: 'data:image/jpeg;base64,' + shot.image_base64 }),
         })
         const verified = await verifyResponse.json().catch(() => null)
         if (!verifyResponse.ok || !verified?.opened || verified.confidence < 0.80) return { handled: true, message: 'I clicked Present, but the screenshot did not clearly confirm presentation mode. I cannot report it as completed.' }
@@ -806,7 +880,7 @@ export async function executeWindowsUiCommand(input: string): Promise<{ handled:
       const shot = await companionJson('/ui/screenshot', 'POST', { window_id: String(after?.window_id || site.window_id) })
       const verifyResponse = await apiFetch('/api/desktop/website/visual-match', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ requested_activity: 'Add Pro Max Camera to the iPhone design', verification_goal: 'A Pro Max Camera component is visibly placed on or integrated into the central iPhone mockup, not merely highlighted in the palette.', verify_after_click: true, page_title: String(after?.title || site.title), accessible_controls: after?.controls || [], image_data_url: 'data:image/jpeg;base64,' + shot.image_base64 }),
+        body: JSON.stringify({ requested_activity: 'Add Pro Max Camera to the iPhone design', verification_goal: 'A Pro Max Camera component is visibly placed on or integrated into the central iPhone mockup, not merely highlighted in the palette.', verify_after_click: true, page_title: String(after?.title || site.title), visible_text: after?.visible_text || site.visible_text || [], activity_context: getCurrentActivityContext({ title: String(after?.title || site.title), visible_text: after?.visible_text || site.visible_text || [], controls: after?.controls || site.controls || [] }), accessible_controls: after?.controls || [], image_data_url: 'data:image/jpeg;base64,' + shot.image_base64 }),
       })
       const verified = await verifyResponse.json().catch(() => null)
       if (!verifyResponse.ok || !verified?.opened || verified.confidence < 0.80) return { handled: true, message: 'I performed the drag, but the screenshot did not confirm that Pro Max Camera was added to the phone. Please check the design; I will not claim it succeeded.' }
@@ -854,6 +928,13 @@ export async function executeWindowsUiCommand(input: string): Promise<{ handled:
         }
         try { localStorage.setItem('visionary-opened-website-context-v1', JSON.stringify(site)) } catch { /* refreshed in-memory context remains usable */ }
       }
+      const pageContext = getCurrentActivityContext({
+        title: site.title,
+        visible_text: site.visible_text || [],
+        controls: site.controls || [],
+      })
+      const policyMessage = await integrityMessage(text, pageContext)
+      if (policyMessage) return { handled: true, message: policyMessage }
       const requested = websiteSelection[1].trim().toLocaleLowerCase()
       const actionable = site.controls.filter(control =>
         control.enabled && ['Button', 'Hyperlink', 'Link', 'MenuItem', 'TabItem', 'SplitButton', 'CheckBox', 'RadioButton', 'ToggleButton', 'ListItem', 'TreeItem', 'ComboBox', 'DropDownButton'].includes(control.control_type)
@@ -891,7 +972,7 @@ export async function executeWindowsUiCommand(input: string): Promise<{ handled:
         try {
           const screenshot = await companionJson('/ui/screenshot', 'POST', { window_id: site.window_id })
           if (!screenshot?.success || !screenshot?.image_base64) {
-            return { handled: true, message: 'I could not identify “' + websiteSelection[1] + '” through accessibility, and Windows Companion could not capture the website for visual inspection. Please click the activity button yourself, then tell me when it is open.' }
+            return { handled: true, message: 'I could not identify “' + websiteSelection[1] + '” through accessibility, and Universal App Control could not capture the website for visual inspection. Please click the activity button yourself, then tell me when it is open.' }
           }
           const visualResponse = await apiFetch('/api/desktop/website/visual-match', {
             method: 'POST',
@@ -899,6 +980,8 @@ export async function executeWindowsUiCommand(input: string): Promise<{ handled:
             body: JSON.stringify({
               requested_activity: websiteSelection[1],
               page_title: site.title,
+              visible_text: site.visible_text || [],
+              activity_context: pageContext,
               accessible_controls: actionable.slice(0, 80),
               image_data_url: 'data:image/jpeg;base64,' + screenshot.image_base64,
             }),
@@ -912,7 +995,7 @@ export async function executeWindowsUiCommand(input: string): Promise<{ handled:
             window_id: site.window_id, x: visual.x, y: visual.y,
           })
           if (!clicked?.success) {
-            return { handled: true, message: 'I found a likely match (“' + String(visual.label || websiteSelection[1]) + '”), but Windows Companion could not click it. Please click it yourself.' }
+            return { handled: true, message: 'I found a likely match (“' + String(visual.label || websiteSelection[1]) + '”), but Universal App Control could not click it. Please click it yourself.' }
           }
           selectedLabel = String(visual.label || websiteSelection[1])
           clickResult = clicked
@@ -941,6 +1024,12 @@ export async function executeWindowsUiCommand(input: string): Promise<{ handled:
             body: JSON.stringify({
               requested_activity: websiteSelection[1],
               page_title: String(after?.title || site.title),
+              visible_text: Array.isArray(after?.visible_text) ? after.visible_text.slice(0, 100) : site.visible_text || [],
+              activity_context: getCurrentActivityContext({
+                title: String(after?.title || site.title),
+                visible_text: Array.isArray(after?.visible_text) ? after.visible_text.slice(0, 100) : site.visible_text || [],
+                controls: Array.isArray(after?.controls) ? after.controls.slice(0, 120) : site.controls || [],
+              }),
               accessible_controls: Array.isArray(after?.controls) ? after.controls.slice(0, 80) : [],
               image_data_url: 'data:image/jpeg;base64,' + afterScreenshot.image_base64,
               verify_after_click: true,
@@ -962,9 +1051,9 @@ export async function executeWindowsUiCommand(input: string): Promise<{ handled:
           }))
         } catch { /* retain previous inspection context */ }
         rememberSuccessfulAppAction(site.title, 'browser', 'website_control')
-        return { handled: true, message: (clickMethod === 'visual' ? 'Visual inspection identified and selected “' : 'Selected “') + selectedLabel + '”. Windows Companion confirmed the website changed to “' + String(after?.title || 'the selected activity') + '”.' }
+        return { handled: true, message: (clickMethod === 'visual' ? 'Visual inspection identified and selected “' : 'Selected “') + selectedLabel + '”. Universal App Control confirmed the website changed to “' + String(after?.title || 'the selected activity') + '”.' }
       }
-      return { handled: true, message: (clickMethod === 'visual' ? 'I visually located “' : 'Windows Companion clicked “') + selectedLabel + '”, but I could not verify that the requested activity opened. I will not report it as successful. Please click the activity button yourself if it has not opened.' }
+      return { handled: true, message: (clickMethod === 'visual' ? 'I visually located “' : 'Universal App Control clicked “') + selectedLabel + '”, but I could not verify that the requested activity opened. I will not report it as successful. Please click the activity button yourself if it has not opened.' }
       }
     }
   }
@@ -983,6 +1072,13 @@ export async function executeWindowsUiCommand(input: string): Promise<{ handled:
   const windowId = String(candidates[0].window_id)
   const inspected = await companionJson('/ui/inspect', 'POST', { window_id: windowId })
   const controls = Array.isArray(inspected?.controls) ? inspected.controls : []
+  const policyMessage = await integrityMessage(text, getCurrentActivityContext({
+    app_name: app,
+    title: String(inspected?.title || app),
+    visible_text: Array.isArray(inspected?.visible_text) ? inspected.visible_text.slice(0, 100) : [],
+    controls: controls.slice(0, 120),
+  }))
+  if (policyMessage) return { handled: true, message: policyMessage }
   const matches = controls.filter((item: any) => {
     const name = String(item.name || '').trim().toLocaleLowerCase()
     return name === control.toLocaleLowerCase() || name.includes(control.toLocaleLowerCase())
