@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { apiFetch, getSessionApiUrl, getStoredUser, getToken, readJson, setSession } from '../../services/api'
 import { isSupportedMusicProvider, normalizePreference } from '../../services/preferences'
-import { getCompanionAutomationHealth, inspectCompanionBrowserPage, type CompanionAutomationHealth } from '../../services/companion'
+import { getCompanionAutomationHealth, inspectCompanionBrowserPage, setCompanionChromeProfile, type CompanionAutomationHealth } from '../../services/companion'
 
 function Toggle({
   value,
@@ -275,6 +275,8 @@ export default function Settings({ onSignOut }: { onSignOut?: () => void }) {
   const [automationStatus, setAutomationStatus] = useState('Checking local automation engines…')
   const [automationBusy, setAutomationBusy] = useState(false)
   const [browserInspection, setBrowserInspection] = useState('')
+  const [chromeProfileDirectory, setChromeProfileDirectory] = useState('')
+  const [chromeProfileStatus, setChromeProfileStatus] = useState('')
 
 
   const refreshAutomationHealth = async () => {
@@ -283,6 +285,7 @@ export default function Settings({ onSignOut }: { onSignOut?: () => void }) {
     try {
       const health = await getCompanionAutomationHealth()
       setAutomationHealth(health)
+      setChromeProfileDirectory(health.browser_setup?.preferred_profile_directory || '')
       const browserReady = health.browser?.installed === true && health.browser?.connected === true
       const desktopReady = health.desktop_uia_available === true
       setAutomationStatus(
@@ -298,6 +301,33 @@ export default function Settings({ onSignOut }: { onSignOut?: () => void }) {
       setAutomationStatus(error instanceof Error ? error.message : 'Visionary Nexus desktop automation is not reachable.')
     } finally {
       setAutomationBusy(false)
+    }
+  }
+
+  const saveChromeProfile = async (profileDirectory: string) => {
+    if (!profileDirectory) return
+    setChromeProfileDirectory(profileDirectory)
+    setChromeProfileStatus('Saving Chrome profile…')
+    try {
+      const saved = await setCompanionChromeProfile(profileDirectory)
+      if (!saved?.success) throw new Error(saved?.error || 'Could not save the Chrome profile.')
+      const selectedDirectory = String(saved.profile_directory || profileDirectory)
+      setChromeProfileDirectory(selectedDirectory)
+      setAutomationHealth(current => current ? {
+        ...current,
+        browser_setup: current.browser_setup ? {
+          ...current.browser_setup,
+          preferred_profile: String(saved.profile_name || current.browser_setup.preferred_profile || ''),
+          preferred_profile_directory: selectedDirectory,
+          profiles: current.browser_setup.profiles?.map(profile => ({
+            ...profile,
+            selected: profile.directory === selectedDirectory,
+          })),
+        } : current.browser_setup,
+      } : current)
+      setChromeProfileStatus('Saved. New website launches will use this Chrome profile.')
+    } catch (error) {
+      setChromeProfileStatus(error instanceof Error ? error.message : 'Could not save the Chrome profile.')
     }
   }
 
@@ -602,6 +632,23 @@ export default function Settings({ onSignOut }: { onSignOut?: () => void }) {
             <div className="mt-1 font-mono text-[10px] text-white/35">Native Windows app controls via PyWinAuto</div>
           </div>
         </div>
+        {automationHealth?.browser_setup?.profiles?.length ? (
+          <SettingRow label="Chrome profile" description="Choose the profile you use for the websites Minin should control. Sign in yourself; Minin does not read passwords.">
+            <select
+              id="minin-chrome-profile"
+              value={chromeProfileDirectory || automationHealth.browser_setup.preferred_profile_directory || ''}
+              onChange={event => { void saveChromeProfile(event.target.value) }}
+              disabled={automationBusy}
+              className="vn-setting-select outline-none font-mono text-xs max-w-56"
+              style={{ background: '#10291b', color: '#d8f0e1' }}
+            >
+              {automationHealth.browser_setup.profiles.map(profile => (
+                <option key={profile.directory} value={profile.directory}>{profile.name}</option>
+              ))}
+            </select>
+          </SettingRow>
+        ) : null}
+        {chromeProfileStatus && <p role="status" className="font-mono text-[10px] text-white/45">{chromeProfileStatus}</p>}
         <div className="flex flex-wrap items-center gap-3">
           <button type="button" disabled={automationBusy} onClick={() => { void refreshAutomationHealth() }}
             className="rounded-lg border border-white/20 px-4 py-2 font-mono text-xs text-white hover:bg-white/10 disabled:opacity-40">

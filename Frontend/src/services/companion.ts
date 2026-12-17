@@ -5,7 +5,16 @@ export type CompanionAutomationHealth = {
   name?: string
   version?: string
   desktop_uia_available?: boolean
-  browser_setup?: { success?: boolean; connected?: boolean; browser?: string; error?: string }
+  browser_setup?: {
+    success?: boolean
+    connected?: boolean
+    browser?: string
+    error?: string
+    preferred_profile?: string
+    preferred_profile_directory?: string
+    profile_count?: number
+    profiles?: { directory: string; name: string; preferred?: boolean; selected?: boolean }[]
+  }
   browser?: { installed?: boolean; connected?: boolean; browser?: string; error?: string }
 }
 
@@ -37,7 +46,7 @@ export async function companionRequest<T = any>(
     })
     const data = await response.json().catch(() => null)
     if (!response.ok && !data?.requires_confirmation) {
-      throw new CompanionConnectionError(data?.error || `Visionary Nexus desktop automation returned ${response.status}.`)
+      throw new CompanionConnectionError(method + ' ' + path + ' returned HTTP ' + response.status + ': ' + (data?.error || 'Unknown error.'))
     }
     return data as T
   } catch (error) {
@@ -57,4 +66,12 @@ export async function getCompanionAutomationHealth(): Promise<CompanionAutomatio
 
 export async function inspectCompanionBrowserPage() {
   return companionRequest<any>('/browser/inspect')
+}
+
+export async function setCompanionChromeProfile(profileDirectory: string) {
+  return companionRequest<{ success: boolean; profile_directory?: string; profile_name?: string; error?: string }>(
+    '/browser/profile',
+    'POST',
+    { profile_directory: profileDirectory },
+  )
 }

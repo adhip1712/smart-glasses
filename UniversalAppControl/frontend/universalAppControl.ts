@@ -528,7 +528,9 @@ export async function executeAiWindowsAgent(input: string, readinessOnly = false
   }
   if (!domain && !appName) return { handled: true, message: 'I could not identify an active website or desktop app to control. Open the target first, or tell me which app or website to use.' }
 
+  let stage = 'initializing the Windows agent'
   try {
+    stage = 'preparing the target window'
     let windowId = ''
     let pageTitle = ''
     let visibleText: string[] = []
@@ -538,6 +540,7 @@ export async function executeAiWindowsAgent(input: string, readinessOnly = false
       // Opening a URL is asynchronous: Chrome may not expose the new tab title
       // to UI Automation immediately. Poll briefly instead of failing on the
       // first stale title (for example, the previous YouTube tab).
+      stage = 'activating ' + domain
       let activated: any = null
       let activationError = ''
       for (let attempt = 0; attempt < 12; attempt++) {
@@ -551,6 +554,7 @@ export async function executeAiWindowsAgent(input: string, readinessOnly = false
         if (attempt < 11) await new Promise(resolve => window.setTimeout(resolve, 700))
       }
       if (!activated?.success) return { handled: true, message: 'I could not activate your last target website (' + domain + ') after waiting for the browser tab to appear. I did not inspect or interact with the Visionary Nexus tab. ' + activationError }
+      stage = 'inspecting ' + domain
       const inspection = await companionJson('/website/inspect')
       if (!inspection?.success || !inspection.window_id) return { handled: true, message: 'Universal App Control could not inspect the target website. The Visionary Nexus tab was not used as a fallback.' }
       windowId = String(inspection.window_id)
@@ -580,10 +584,12 @@ export async function executeAiWindowsAgent(input: string, readinessOnly = false
       if (isWebsite) {
         // Re-select the requested domain inside the exact browser window captured
         // at task start. Never follow a different window or silently switch targets.
+        stage = 're-selecting ' + domain
         const targetTab = await companionJson('/website/activate', 'POST', { domain, window_id: windowId }).catch(() => null)
         if (!targetTab?.success || String(targetTab.window_id) !== windowId) {
           return { handled: true, message: 'The original ' + domain + ' tab is no longer available in its original browser window. I stopped without interacting with another tab.' }
         }
+        stage = 'refreshing the website inspection'
         const current = await companionJson('/website/inspect', 'POST', { window_id: windowId })
         if (!current?.success || String(current.window_id) !== windowId) return { handled: true, message: 'I could not re-inspect the original ' + domain + ' browser window. I stopped without interacting with another tab.' }
         const expectedBrand = domain.split('.')[0].toLocaleLowerCase()
@@ -607,6 +613,7 @@ export async function executeAiWindowsAgent(input: string, readinessOnly = false
         const verificationGate = /\b(?:captcha|verify you are human|confirm your age|age verification|human verification|accept (?:the )?cookies to continue)\b/i.test(pageEvidence)
         if (verificationGate) return { handled: true, message: 'The website is showing a verification or consent step. Complete it yourself on the page, then tell me to continue. I will inspect the page again.' }
       }
+      stage = 'capturing the target window'
       const screenshot = await companionJson('/ui/screenshot', 'POST', { window_id: windowId })
       if (!screenshot?.success || !screenshot?.image_base64) return { handled: true, message: 'Universal App Control could not capture the target app for AI inspection.' }
       const activityContext = rememberActivityContext({
@@ -627,6 +634,7 @@ export async function executeAiWindowsAgent(input: string, readinessOnly = false
         if (blockedByGate) return { handled: true, message: 'Sign-in is required to start this game. Please sign in to GeoGuessr, then tell me to continue. I will inspect the page again before clicking Start Game.' }
         const startButtons = controls.filter((item: any) => item.enabled && String(item.name || '').trim().toLocaleLowerCase() === 'start game' && String(item.control_type || '').toLocaleLowerCase() === 'button')
         if (startButtons.length === 1) {
+          stage = 'checking the action policy'
           const policyMessage = await integrityMessage(goal, activityContext)
           if (policyMessage) return { handled: true, message: policyMessage }
           const target = startButtons[0]
@@ -654,6 +662,65 @@ export async function executeAiWindowsAgent(input: string, readinessOnly = false
         // No exact accessible button: retain the vision planner rather than guessing coordinates.
       }
 
+      const hasSignInControl = controls.some((item: any) => /^(?:sign\s*in|log\s*in|login|sign\s*up|create account|register)$/i.test(String(item.name || '').trim()))
+      const clickMatch = goal.match(/^(?:please\s+)?click\s+(?:on\s+)?(?:the\s+)?(.+?)[.!?]*$/i)
+      const directClickTarget = String(clickMatch?.[1] || '')
+        .replace(/\s+button$/i, '')
+        .replace(/^["'“”]+|["'“”]+$/g, '')
+        .trim()
+      if (directClickTarget && !startGameRequest && directClickTarget.length <= 80) {
+        const clickableTypes = new Set(['button', 'hyperlink', 'link', 'menuitem', 'tabitem', 'splitbutton'])
+        const exactTargets = controls.filter((item: any) =>
+          item.enabled !== false &&
+          String(item.name || '').trim().toLocaleLowerCase() === directClickTarget.toLocaleLowerCase() &&
+          clickableTypes.has(String(item.control_type || '').toLocaleLowerCase())
+        )
+        if (exactTargets.length > 1) {
+          return { handled: true, message: 'I found multiple controls named "' + directClickTarget + '". I will not guess which one you meant.' }
+        }
+        if (exactTargets.length === 0 && isWebsite && hasSignInControl) {
+          return { handled: true, message: 'I could not find "' + directClickTarget + '" on the current page. It shows sign-in controls; if this feature requires an account, sign in yourself in the selected Chrome profile and try again.' }
+        }
+        if (exactTargets.length === 1) {
+          stage = 'checking the action policy'
+          const policyMessage = await integrityMessage(goal, activityContext)
+          if (policyMessage) return { handled: true, message: policyMessage }
+          const target = exactTargets[0]
+          stage = 'clicking "' + directClickTarget + '"'
+          const clicked = await companionJson('/ui/action', 'POST', {
+            window_id: windowId,
+            action: 'click',
+            control_name: String(target.name),
+            control_type: String(target.control_type),
+            automation_id: String(target.automation_id || ''),
+            app: pageTitle,
+          })
+          if (clicked?.requires_confirmation) return { handled: true, message: String(clicked.message || 'This action needs your confirmation.') }
+          if (!clicked?.success) {
+            return { handled: true, message: 'I found "' + directClickTarget + '" but could not activate it. ' + String(clicked?.error || 'The click was not completed.') }
+          }
+          await new Promise(resolve => window.setTimeout(resolve, 900))
+          stage = 'verifying "' + directClickTarget + '"'
+          const after = isWebsite
+            ? await companionJson('/website/inspect', 'POST', { window_id: windowId }).catch(() => null)
+            : await companionJson('/ui/inspect', 'POST', { window_id: windowId }).catch(() => null)
+          const afterControls = Array.isArray(after?.controls) ? after.controls : []
+          const afterText = Array.isArray(after?.visible_text) ? after.visible_text.join(' ') : ''
+          const changed = Boolean(after?.success && (
+            String(after.title || '') !== pageTitle ||
+            !afterControls.some((item: any) => String(item.name || '').trim().toLocaleLowerCase() === directClickTarget.toLocaleLowerCase()) ||
+            (isWebsite && afterText !== visibleText.join(' '))
+          ))
+          return {
+            handled: true,
+            message: changed
+              ? 'Clicked the exact "' + directClickTarget + '" control and verified that the page changed.'
+              : 'Clicked the exact "' + directClickTarget + '" control, but the page did not visibly change. I cannot confirm the result.',
+          }
+        }
+      }
+
+      stage = 'requesting the AI action plan'
       const response = await apiFetch('/api/desktop/agent/plan', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -685,7 +752,12 @@ export async function executeAiWindowsAgent(input: string, readinessOnly = false
         if (!executed) return { handled: false }
         return { handled: true, message: 'Completed: ' + (summary || 'the requested task') + '. Universal App Control refreshed the target screen after each action.' }
       }
-      if (action === 'ask') return { handled: true, message: String(plan.summary || plan.reason || 'I need one clarification before acting.') }
+      if (action === 'ask') {
+        if (directClickTarget && isWebsite && hasSignInControl) {
+          return { handled: true, message: 'I could not find "' + directClickTarget + '" on the current page. It also shows sign-in controls; if this feature requires an account, sign in yourself in the selected Chrome profile and try again.' }
+        }
+        return { handled: true, message: String(plan.summary || plan.reason || 'I need one clarification before acting.') }
+      }
       if (action === 'confirm') {
         if (plan.target_control) {
           const pending = {
@@ -701,6 +773,7 @@ export async function executeAiWindowsAgent(input: string, readinessOnly = false
 
       let result: any = null
       if (action === 'click' || action === 'hover' || action === 'type_text' || action === 'press_key') {
+        stage = 'performing the ' + action + ' action'
         result = await companionJson('/ui/action', 'POST', {
           window_id: windowId, action, control_name: String(plan.target_control || ''),
           control_type: String(plan.control_type || ''), automation_id: String(plan.automation_id || ''),
@@ -715,8 +788,10 @@ export async function executeAiWindowsAgent(input: string, readinessOnly = false
           return { handled: true, message: String(result.message || 'This action needs your confirmation.') + ' Say “confirm” to proceed or “cancel” to stop.' }
         }
       } else if (action === 'hover_point') {
+        stage = 'hovering over the planned target'
         result = await companionJson('/ui/hover-point', 'POST', { window_id: windowId, x: plan.x, y: plan.y })
       } else if (action === 'click_point') {
+        stage = 'clicking the planned visual target'
         result = await companionJson('/ui/click-point', 'POST', { window_id: windowId, x: plan.x, y: plan.y })
       } else if (action === 'drag') {
         result = await companionJson('/ui/drag-point', 'POST', {
@@ -734,7 +809,7 @@ export async function executeAiWindowsAgent(input: string, readinessOnly = false
     }
     return { handled: true, message: 'I performed ' + executed + ' action(s), but the AI did not yet verify the final result. I stopped rather than claiming completion.' }
   } catch (error) {
-    return { handled: true, message: 'The AI Windows agent stopped safely. ' + (error instanceof Error ? error.message : 'Check that Universal App Control is running.') }
+    return { handled: true, message: 'The AI Windows agent stopped safely while ' + stage + '. ' + (error instanceof Error ? error.message : 'Check that Universal App Control is running.') }
   }
 }
 

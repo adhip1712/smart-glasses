@@ -22,6 +22,7 @@ _PROCESS = None
 _ACTIVE = None
 _PROFILE = Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "VisionaryNexus" / "ChromeAutomationProfile"
 _SESSION_FILE = _PROFILE.parent / "ChromeAutomationSession.json"
+_PROFILE_SETTINGS = _PROFILE.parent / "ChromeProfileSettings.json"
 _BASE_PORT = int(os.environ.get("VN_BROWSER_CDP_PORT", "9222"))
 _PORT_LIMIT = 12
 
@@ -50,7 +51,7 @@ def _chrome_user_data_dir():
 
 
 def discover_chrome_profiles():
-    """Return display-safe profile names and the user's preferred profile."""
+    """Return display-safe Chrome profiles and the explicitly selected profile."""
     user_data = _chrome_user_data_dir()
     state = {}
     try:
@@ -82,16 +83,58 @@ def discover_chrome_profiles():
             label = " ".join(str(label or folder.name).split())[:80]
             profiles[folder.name] = label or folder.name
 
-    preferred = last_used if isinstance(last_used, str) and last_used in profiles else None
-    if preferred is None:
-        preferred = "Default" if "Default" in profiles else next(iter(profiles), None)
+    last_used_profile = last_used if isinstance(last_used, str) and last_used in profiles else None
+    if last_used_profile is None:
+        last_used_profile = "Default" if "Default" in profiles else next(iter(profiles), None)
+
+    selected = last_used_profile
+    try:
+        saved = json.loads(_PROFILE_SETTINGS.read_text(encoding="utf-8"))
+        candidate = saved.get("profile_directory") if isinstance(saved, dict) else None
+        if isinstance(candidate, str) and candidate in profiles:
+            selected = candidate
+    except (OSError, ValueError):
+        pass
 
     ordered = sorted(profiles, key=lambda value: (value != "Default", value.casefold()))
     return {
-        "profiles": [{"name": profiles[directory], "preferred": directory == preferred} for directory in ordered],
+        "profiles": [
+            {
+                "directory": directory,
+                "name": profiles[directory],
+                "preferred": directory == last_used_profile,
+                "selected": directory == selected,
+            }
+            for directory in ordered
+        ],
         "profile_count": len(ordered),
-        "preferred_profile": profiles.get(preferred, ""),
-        "preferred_profile_directory": preferred or "",
+        "preferred_profile": profiles.get(selected, ""),
+        "preferred_profile_directory": selected or "",
+        "last_used_profile_directory": last_used_profile or "",
+    }
+
+
+def set_user_chrome_profile(profile_directory):
+    """Persist only a profile directory discovered from Chrome's own profile list."""
+    requested = str(profile_directory or "").strip()
+    available = discover_chrome_profiles()
+    names = {
+        item["directory"]: item["name"]
+        for item in available["profiles"]
+        if isinstance(item, dict) and item.get("directory")
+    }
+    if requested not in names:
+        raise ValueError("Choose one of the available Chrome profiles.")
+
+    _PROFILE_SETTINGS.parent.mkdir(parents=True, exist_ok=True)
+    temporary = _PROFILE_SETTINGS.with_suffix(".json.tmp")
+    temporary.write_text(json.dumps({"profile_directory": requested}), encoding="utf-8")
+    temporary.replace(_PROFILE_SETTINGS)
+    return {
+        "success": True,
+        "profile_directory": requested,
+        "profile_name": names[requested],
+        "message": "Chrome profile selection saved. New website launches will use this profile.",
     }
 
 
@@ -119,6 +162,7 @@ def browser_installation_status():
         "profiles": profiles["profiles"],
         "profile_count": profiles["profile_count"],
         "preferred_profile": profiles["preferred_profile"],
+        "preferred_profile_directory": profiles["preferred_profile_directory"],
         "user_browser_running": _chrome_is_running(),
     }
 

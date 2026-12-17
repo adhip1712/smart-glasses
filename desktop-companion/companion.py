@@ -12,6 +12,7 @@ from browser_launcher import (
     browser_installation_status,
     browser_session_status,
     open_in_user_chrome,
+    set_user_chrome_profile,
 )
 from updater import CURRENT_VERSION, check_for_update, install_latest_update
 try:
@@ -382,6 +383,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(200 if result.get("success") else 409, result)
             if path == "/open-url":
                 result = open_website(data.get("url")); return self.reply(200, result)
+            if path == "/browser/profile":
+                result = set_user_chrome_profile(data.get("profile_directory"))
+                return self.reply(200 if result.get("success") else 400, result)
             if path == "/browser/navigate":
                 setup = ensure_browser_session(allow_launch=True)
                 if not setup.get("success"): return self.reply(503, setup)
