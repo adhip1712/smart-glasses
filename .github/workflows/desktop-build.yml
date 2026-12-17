@@ -47,8 +47,22 @@ jobs:
         working-directory: desktop
         run: npm ci
 
-      - name: Build and publish Minin installer
+      - name: Build Minin installer as a draft release
         working-directory: desktop
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: npm run dist:win -- --publish always
+
+      - name: Test installer extraction, clean install, and in-place upgrade
+        working-directory: desktop
+        shell: pwsh
+        run: ./scripts/installer-smoke-test.ps1 -InstallerPath "release/Minin-Setup.exe"
+
+      - name: Publish only after Windows installation passes
+        working-directory: desktop
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          gh release edit "v$version" --draft=false --repo adhip1712/smart-glasses
