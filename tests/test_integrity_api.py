@@ -197,3 +197,55 @@ def test_universal_app_control_routes_are_registered():
         "/api/desktop/website/visual-match",
     }
     assert expected <= paths
+
+class DesktopAgentHoverPlanTests(unittest.TestCase):
+    def _run_plan(self, confidence):
+        import asyncio
+        import json
+        from types import SimpleNamespace
+        from unittest.mock import patch
+
+        plan = {
+            "action": "hover",
+            "target_control": "Play",
+            "control_type": "Hyperlink",
+            "automation_id": "",
+            "confidence": confidence,
+            "summary": "Reveal the Play menu",
+            "reason": "",
+        }
+        completion = SimpleNamespace(
+            choices=[SimpleNamespace(message=SimpleNamespace(content=json.dumps(plan)))]
+        )
+        fake_groq = SimpleNamespace(
+            chat=SimpleNamespace(
+                completions=SimpleNamespace(create=lambda **kwargs: completion)
+            )
+        )
+        with patch("backend.api.groq", fake_groq), patch(
+            "backend.universal_app_control_api._read_integrity_screen_text",
+            return_value=("", None),
+        ):
+            return asyncio.run(desktop_agent_plan({
+                "goal": "Open the Play Coach menu",
+                "page_title": "Chess.com",
+                "visible_text": ["Play"],
+                "accessible_controls": [{
+                    "name": "Play",
+                    "control_type": "Hyperlink",
+                    "enabled": True,
+                }],
+                "image_data_url": "data:image/jpeg;base64,AA==",
+            }))
+
+    def test_desktop_agent_planner_accepts_confident_hover_for_menu_navigation(self):
+        result = self._run_plan(0.94)
+        self.assertTrue(result["success"])
+        self.assertEqual(result["action"], "hover")
+        self.assertEqual(result["target_control"], "Play")
+        self.assertEqual(result["control_type"], "Hyperlink")
+
+    def test_desktop_agent_planner_rejects_low_confidence_hover(self):
+        result = self._run_plan(0.50)
+        self.assertTrue(result["success"])
+        self.assertEqual(result["action"], "ask")
