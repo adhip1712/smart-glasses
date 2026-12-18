@@ -58,10 +58,13 @@ class ChromeProfileSelectionTests(unittest.TestCase):
             "profile_name": "Study",
         }])
         with patch.object(browser_launcher, "_candidates", return_value=[("C:/Chrome/chrome.exe", "Google Chrome")]), \
-             patch.object(browser_launcher.subprocess, "Popen") as launch:
+             patch.object(browser_launcher.subprocess, "Popen") as launch, \
+             patch.object(browser_launcher, "_foreground_chrome_window", return_value="1234"):
             result = browser_launcher.open_in_user_chrome("https://www.youtube.com/")
         self.assertEqual(result["profile_directory"], "Profile 2")
         self.assertEqual(result["matched_exception"], "youtube.com")
+        self.assertEqual(result["window_id"], "1234")
+        self.assertIn("--new-window", launch.call_args.args[0])
         self.assertIn("--profile-directory=Profile 2", launch.call_args.args[0])
 
     def test_removing_site_exception_preserves_default_profile(self):
