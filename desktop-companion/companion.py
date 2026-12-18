@@ -13,6 +13,8 @@ from browser_launcher import (
     browser_session_status,
     open_in_user_chrome,
     set_user_chrome_profile,
+    set_chrome_profile_exception,
+    remove_chrome_profile_exception,
 )
 from updater import CURRENT_VERSION, check_for_update, install_latest_update
 try:
@@ -385,6 +387,12 @@ class Handler(BaseHTTPRequestHandler):
                 result = open_website(data.get("url")); return self.reply(200, result)
             if path == "/browser/profile":
                 result = set_user_chrome_profile(data.get("profile_directory"))
+                return self.reply(200 if result.get("success") else 400, result)
+            if path == "/browser/profile-exception":
+                if data.get("remove") is True:
+                    result = remove_chrome_profile_exception(data.get("domain"))
+                else:
+                    result = set_chrome_profile_exception(data.get("domain"), data.get("profile_directory"))
                 return self.reply(200 if result.get("success") else 400, result)
             if path == "/browser/navigate":
                 setup = ensure_browser_session(allow_launch=True)
