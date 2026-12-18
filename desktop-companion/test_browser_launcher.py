@@ -47,5 +47,38 @@ class ChromeProfileSelectionTests(unittest.TestCase):
             browser_launcher.set_user_chrome_profile("C:\\not-a-profile")
 
 
+    def test_site_exception_is_saved_and_uses_selected_profile(self):
+        saved = browser_launcher.set_chrome_profile_exception("www.youtube.com", "Profile 2")
+        self.assertTrue(saved["success"])
+        self.assertEqual(saved["domain"], "youtube.com")
+        inventory = browser_launcher.discover_chrome_profiles()
+        self.assertEqual(inventory["site_exceptions"], [{
+            "domain": "youtube.com",
+            "profile_directory": "Profile 2",
+            "profile_name": "Study",
+        }])
+        with patch.object(browser_launcher, "_candidates", return_value=[("C:/Chrome/chrome.exe", "Google Chrome")]), \
+             patch.object(browser_launcher.subprocess, "Popen") as launch:
+            result = browser_launcher.open_in_user_chrome("https://www.youtube.com/")
+        self.assertEqual(result["profile_directory"], "Profile 2")
+        self.assertEqual(result["matched_exception"], "youtube.com")
+        self.assertIn("--profile-directory=Profile 2", launch.call_args.args[0])
+
+    def test_removing_site_exception_preserves_default_profile(self):
+        browser_launcher.set_user_chrome_profile("Default")
+        browser_launcher.set_chrome_profile_exception("youtube.com", "Profile 2")
+        removed = browser_launcher.remove_chrome_profile_exception("youtube.com")
+        self.assertTrue(removed["removed"])
+        inventory = browser_launcher.discover_chrome_profiles()
+        self.assertEqual(inventory["preferred_profile_directory"], "Default")
+        self.assertEqual(inventory["site_exceptions"], [])
+
+    def test_site_exception_rejects_unknown_profile_and_invalid_domain(self):
+        with self.assertRaises(ValueError):
+            browser_launcher.set_chrome_profile_exception("youtube.com", "C:\\not-a-profile")
+        with self.assertRaises(ValueError):
+            browser_launcher.set_chrome_profile_exception("not a domain", "Default")
+
+
 if __name__ == "__main__":
     unittest.main()
