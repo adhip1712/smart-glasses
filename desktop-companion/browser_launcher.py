@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import socket
 import subprocess
 import threading
@@ -88,13 +89,29 @@ def discover_chrome_profiles():
         last_used_profile = "Default" if "Default" in profiles else next(iter(profiles), None)
 
     selected = last_used_profile
+    saved = {}
     try:
-        saved = json.loads(_PROFILE_SETTINGS.read_text(encoding="utf-8"))
-        candidate = saved.get("profile_directory") if isinstance(saved, dict) else None
+        loaded_settings = json.loads(_PROFILE_SETTINGS.read_text(encoding="utf-8"))
+        saved = loaded_settings if isinstance(loaded_settings, dict) else {}
+        candidate = saved.get("profile_directory")
         if isinstance(candidate, str) and candidate in profiles:
             selected = candidate
     except (OSError, ValueError):
         pass
+
+    site_exceptions = []
+    raw_exceptions = saved.get("site_exceptions", {})
+    if isinstance(raw_exceptions, dict):
+        for raw_domain, directory in raw_exceptions.items():
+            domain = str(raw_domain or "").strip().casefold().removeprefix("www.")
+            if (re.fullmatch(r"[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?", domain)
+                    and "." in domain and ".." not in domain and directory in profiles):
+                site_exceptions.append({
+                    "domain": domain,
+                    "profile_directory": directory,
+                    "profile_name": profiles[directory],
+                })
+    site_exceptions.sort(key=lambda item: item["domain"])
 
     ordered = sorted(profiles, key=lambda value: (value != "Default", value.casefold()))
     return {
@@ -111,7 +128,63 @@ def discover_chrome_profiles():
         "preferred_profile": profiles.get(selected, ""),
         "preferred_profile_directory": selected or "",
         "last_used_profile_directory": last_used_profile or "",
+        "site_exceptions": site_exceptions,
     }
+
+
+def _read_profile_settings():
+    try:
+        value = json.loads(_PROFILE_SETTINGS.read_text(encoding="utf-8"))
+        return value if isinstance(value, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _write_profile_settings(value):
+    _PROFILE_SETTINGS.parent.mkdir(parents=True, exist_ok=True)
+    temporary = _PROFILE_SETTINGS.with_suffix(".json.tmp")
+    temporary.write_text(json.dumps(value, ensure_ascii=False, indent=2), encoding="utf-8")
+    temporary.replace(_PROFILE_SETTINGS)
+
+
+def _validated_site_domain(value):
+    domain = str(value or "").strip().casefold().removeprefix("https://").removeprefix("http://").split("/", 1)[0].split(":", 1)[0].rstrip(".")
+    if domain.startswith("www."):
+        domain = domain[4:]
+    if (len(domain) > 253 or "." not in domain or ".." in domain
+            or not re.fullmatch(r"[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?", domain)):
+        raise ValueError("Enter a valid website domain, such as youtube.com.")
+    return domain
+
+
+def set_chrome_profile_exception(domain, profile_directory):
+    hostname = _validated_site_domain(domain)
+    available = discover_chrome_profiles()
+    names = {item["directory"]: item["name"] for item in available["profiles"]}
+    requested = str(profile_directory or "").strip()
+    if requested not in names:
+        raise ValueError("Choose one of the available Chrome profiles.")
+    saved = _read_profile_settings()
+    exceptions = saved.get("site_exceptions")
+    if not isinstance(exceptions, dict):
+        exceptions = {}
+    exceptions[hostname] = requested
+    saved["site_exceptions"] = exceptions
+    _write_profile_settings(saved)
+    return {"success": True, "domain": hostname, "profile_directory": requested,
+            "profile_name": names[requested], "message": hostname + " will open in " + names[requested] + "."}
+
+
+def remove_chrome_profile_exception(domain):
+    hostname = _validated_site_domain(domain)
+    saved = _read_profile_settings()
+    exceptions = saved.get("site_exceptions")
+    if not isinstance(exceptions, dict) or hostname not in exceptions:
+        return {"success": True, "domain": hostname, "removed": False}
+    exceptions.pop(hostname, None)
+    saved["site_exceptions"] = exceptions
+    _write_profile_settings(saved)
+    return {"success": True, "domain": hostname, "removed": True}
 
 
 def set_user_chrome_profile(profile_directory):
@@ -126,10 +199,9 @@ def set_user_chrome_profile(profile_directory):
     if requested not in names:
         raise ValueError("Choose one of the available Chrome profiles.")
 
-    _PROFILE_SETTINGS.parent.mkdir(parents=True, exist_ok=True)
-    temporary = _PROFILE_SETTINGS.with_suffix(".json.tmp")
-    temporary.write_text(json.dumps({"profile_directory": requested}), encoding="utf-8")
-    temporary.replace(_PROFILE_SETTINGS)
+    saved = _read_profile_settings()
+    saved["profile_directory"] = requested
+    _write_profile_settings(saved)
     return {
         "success": True,
         "profile_directory": requested,
@@ -348,8 +420,25 @@ def open_in_user_chrome(url):
         raise RuntimeError("Google Chrome is not installed.")
     executable, _label = selected
 
-    profile = discover_chrome_profiles()["preferred_profile_directory"] or "Default"
+    inventory = discover_chrome_profiles()
+    profile = inventory["preferred_profile_directory"] or "Default"
+    hostname = ""
+    try:
+        from urllib.parse import urlsplit
+        hostname = (urlsplit(str(url)).hostname or "").casefold().removeprefix("www.")
+    except ValueError:
+        hostname = ""
+    exceptions = inventory.get("site_exceptions", [])
+    matching = [
+        item for item in exceptions
+        if hostname == item["domain"] or hostname.endswith("." + item["domain"])
+    ]
+    matched_exception = max(matching, key=lambda item: len(item["domain"])) if matching else None
+    if matched_exception:
+        profile = matched_exception["profile_directory"]
 
     subprocess.Popen([executable, f"--profile-directory={profile}", str(url)], close_fds=True)
+    profile_info = next((item for item in inventory["profiles"] if item["directory"] == profile), {})
     return {"success": True, "url": str(url), "browser": "Google Chrome", "profile_directory": profile,
+            "profile_name": profile_info.get("name", profile), "matched_exception": matched_exception["domain"] if matched_exception else "",
             "kind": "chrome_user_profile"}
