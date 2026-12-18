@@ -72,8 +72,11 @@ export async function runUniversalAgentWorkflow(
         localStorage.removeItem('visionary-target-app-name-v1')
       } catch { /* the website remains open */ }
       const readiness = runReadiness ? await runReadiness().catch(() => ({ handled: false })) : { handled: false }
-      if (readiness.handled && readiness.message && /sign\s*in|log\s*in|account|verification|captcha|consent|still loading/i.test(readiness.message)) {
-        return { success: false, message: readiness.message + ' I paused the workflow here; tell me when you are ready to continue.' }
+      const readinessMessage = String(readiness.message || '')
+      const pageIsReady = /\bpage is ready\b|found no blocking sign-in/i.test(readinessMessage)
+      if (readiness.handled && readinessMessage && !pageIsReady &&
+          /sign\s*in|log\s*in|account|verification|captcha|consent|still loading/i.test(readinessMessage)) {
+        return { success: false, message: readinessMessage + ' I paused the workflow here; tell me when you are ready to continue.' }
       }
       completed.push('Opened ' + url)
       continue
