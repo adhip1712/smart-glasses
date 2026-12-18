@@ -294,14 +294,14 @@ export default function Settings({ onSignOut }: { onSignOut?: () => void }) {
       setAutomationStatus(
         browserReady && desktopReady
           ? 'Connected — Playwright and Windows UI Automation are available.'
-          : 'Desktop automation connected. ' + [
-              browserReady ? '' : 'Playwright browser is not connected.',
-              desktopReady ? '' : 'Windows UI Automation is unavailable.',
+          : [
+              browserReady ? '' : (health.browser?.installed ? 'Playwright is installed and starts when a supported browser action runs.' : 'Playwright browser runtime is unavailable.'),
+              desktopReady ? '' : 'Windows UI Automation is unavailable in this desktop installation.',
             ].filter(Boolean).join(' ')
       )
     } catch (error) {
       setAutomationHealth(null)
-      setAutomationStatus(error instanceof Error ? error.message : 'Visionary Nexus desktop automation is not reachable.')
+      setAutomationStatus(error instanceof Error ? error.message : 'Minin Desktop Automation is not reachable.')
     } finally {
       setAutomationBusy(false)
     }
@@ -665,9 +665,9 @@ export default function Settings({ onSignOut }: { onSignOut?: () => void }) {
         )}
       </Section>
 
-      <Section title="Desktop Automation">
+      <Section title="Minin Desktop Automation">
         <p className="font-mono text-[10px] leading-relaxed text-white/40">
-          Visionary Nexus runs its automation engine locally inside the Windows desktop app. Playwright controls browser pages. PyWinAuto uses Windows UI Automation for native desktop apps. No separate Companion installer is required.
+          Minin runs its automation engine locally inside the Windows desktop app. Playwright controls browser pages. PyWinAuto uses Windows UI Automation for native desktop apps. No separate Companion installer is required.
         </p>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div className="rounded-xl border border-white/10 bg-white/[0.02] p-3">
@@ -701,10 +701,10 @@ export default function Settings({ onSignOut }: { onSignOut?: () => void }) {
             </select>
           </SettingRow>
         ) : null}
-        {automationHealth?.browser_setup?.profiles?.length ? (
-          <div className="space-y-3 rounded-xl border border-white/10 bg-white/[0.02] p-3">
+        <div className="space-y-3 rounded-xl border border-white/10 bg-white/[0.02] p-3">
             <div className="font-mono text-[10px] uppercase tracking-widest text-white/55">Website profile exceptions</div>
             <p className="font-mono text-[10px] text-white/40">Choose a different Chrome profile for a specific website. Subdomains use the same exception.</p>
+            {automationHealth?.browser_setup?.profiles?.length ? <>
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]">
               <input
                 aria-label="Website domain"
@@ -729,7 +729,7 @@ export default function Settings({ onSignOut }: { onSignOut?: () => void }) {
                 Add exception
               </button>
             </div>
-            {(automationHealth.browser_setup.site_exceptions || []).map(exception => (
+            {(automationHealth?.browser_setup?.site_exceptions || []).map(exception => (
               <div key={exception.domain} className="flex items-center justify-between gap-3 border-t border-white/10 pt-2">
                 <div className="min-w-0">
                   <div className="font-mono text-xs text-white/80">{exception.domain}</div>
@@ -741,8 +741,8 @@ export default function Settings({ onSignOut }: { onSignOut?: () => void }) {
                 </button>
               </div>
             ))}
+            </> : <p className="font-mono text-[10px] text-amber-200/70">No Chrome profiles were detected by Minin. Open Google Chrome and create or select a profile, then test the connection again.</p>}
           </div>
-        ) : null}
         {chromeProfileStatus && <p role="status" className="font-mono text-[10px] text-white/45">{chromeProfileStatus}</p>}
         <div className="flex flex-wrap items-center gap-3">
           <button type="button" disabled={automationBusy} onClick={() => { void refreshAutomationHealth() }}
