@@ -106,6 +106,7 @@ export function rememberSuccessfulAppAction(name: string, category: AppCategory,
     try {
       localStorage.setItem('visionary-target-app-name-v1', name)
       localStorage.removeItem('visionary-target-website-domain-v1')
+      localStorage.removeItem('visionary-target-website-profile-directory-v1')
       localStorage.removeItem(ACTIVE_ACTIVITY_CONTEXT_KEY)
       localStorage.removeItem('visionary-opened-website-context-v1')
     } catch { /* retain in-memory app context */ }
@@ -350,11 +351,14 @@ export async function executeUniversalAppCommand(input: string, activity?: strin
         // target. Do not leave an older website (for example chess.com) selected.
         try {
           localStorage.setItem('visionary-target-website-domain-v1', new URL(app.url).hostname)
+          localStorage.setItem('visionary-target-website-profile-directory-v1', String(result.profile_directory || ''))
           localStorage.removeItem('visionary-target-app-name-v1')
           localStorage.removeItem(ACTIVE_ACTIVITY_CONTEXT_KEY)
           localStorage.removeItem('visionary-opened-website-context-v1')
         } catch { /* the successful open remains valid without persisted targeting */ }
-        return { handled: true, message: 'Opened ' + app.name + ' in your Chrome profile.' + correctionNote }
+        const readiness = await executeAiWindowsAgent('', true).catch(() => ({ handled: false }))
+        const readinessNote = readiness.handled && readiness.message ? ' ' + readiness.message : ''
+        return { handled: true, message: 'Opened ' + app.name + ' in your selected Chrome profile.' + correctionNote + readinessNote }
       } catch (error) {
         return { handled: true, message: `I couldn't open ${app.name}. ${error instanceof Error ? error.message : 'Check the desktop automation engine.'}` }
       }
@@ -427,23 +431,25 @@ export async function executeUniversalAppCommand(input: string, activity?: strin
       // while the user types the next command into Visionary Nexus.
       try {
         localStorage.setItem('visionary-target-website-domain-v1', domain)
+        localStorage.setItem('visionary-target-website-profile-directory-v1', String(openedResult.profile_directory || ''))
         localStorage.removeItem(ACTIVE_ACTIVITY_CONTEXT_KEY)
         localStorage.removeItem('visionary-opened-website-context-v1')
       } catch { /* target can still be opened */ }
       const correctionNote = correctedFrom ? (' I corrected ' + correctedFrom + ' to ' + domain + ' after the corrected domain resolved.') : ''
-      // A plain website-open command ends once navigation is confirmed.
-      // Page inspection and visual matching belong only to follow-up activity commands.
+      // Check for a sign-in or verification gate immediately after the website opens.
       if (!activity) {
-        return { handled: true, message: 'Opened ' + domain + ' in your Chrome profile. ' + correctionNote }
+        const readiness = await executeAiWindowsAgent('', true).catch(() => ({ handled: false }))
+        const readinessNote = readiness.handled && readiness.message ? ' ' + readiness.message : ''
+        return { handled: true, message: 'Opened ' + domain + ' in your selected Chrome profile. ' + correctionNote + readinessNote }
       }
       await new Promise(resolve => window.setTimeout(resolve, 1400))
       // Opening a URL can leave Chrome focused on its previous tab. Activate
       // the newly opened tab by its domain before inspecting or clicking page controls.
-      const activation = await companionJson('/website/activate', 'POST', { domain, activity }).catch(() => null)
+      const activation = await companionJson('/website/activate', 'POST', { domain, activity, profile_directory: openedResult.profile_directory }).catch(() => null)
       if (!activation?.success) {
         return { handled: true, message: 'Opened ' + domain + ', but I could not activate its browser tab. I did not inspect or click another website. ' + (activation?.error || 'Bring the requested tab to the foreground and try again.') }
       }
-      const inspection = await companionJson('/website/inspect').catch(() => null)
+      const inspection = await companionJson('/website/inspect', 'POST', { window_id: String(activation.window_id || '') }).catch(() => null)
       if (inspection?.success && inspection.window_id) {
         const websiteInspection: WebsiteInspection = {
           window_id: String(inspection.window_id),
@@ -978,9 +984,10 @@ export async function executeWindowsUiCommand(input: string): Promise<{ handled:
     {
       // Visionary Nexus is foreground while the user types. Reactivate the last explicitly opened website before inspecting.
       let targetDomain = ''
-      try { targetDomain = localStorage.getItem('visionary-target-website-domain-v1') || '' } catch { targetDomain = '' }
+      let targetProfile = ''
+      try { targetDomain = localStorage.getItem('visionary-target-website-domain-v1') || ''; targetProfile = localStorage.getItem('visionary-target-website-profile-directory-v1') || '' } catch { targetDomain = '' }
       if (targetDomain) {
-        const activation = await companionJson('/website/activate', 'POST', { domain: targetDomain }).catch(() => null)
+        const activation = await companionJson('/website/activate', 'POST', { domain: targetDomain, profile_directory: targetProfile }).catch(() => null)
         if (!activation?.success) return { handled: true, message: 'I could not switch to the website you last opened (' + targetDomain + '). I did not inspect or click the Visionary Nexus tab. ' + String(activation?.error || 'Open the target website and try again.') }
       }
       const freshInspection = await companionJson('/website/inspect').catch(() => null)
