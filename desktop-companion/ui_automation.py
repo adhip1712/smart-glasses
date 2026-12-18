@@ -503,8 +503,9 @@ def activate_browser_tab(domain, activity=None, window_id=None, profile_director
                     argument.split("=", 1)[1] for argument in arguments
                     if argument.startswith("--profile-directory=")
                 ]
-                # Chrome omits --profile-directory for its Default profile.
-                if expected_profile in profile_args or (expected_profile == "default" and not profile_args):
+                # Do not guess when Chrome's process does not expose the requested profile.
+                # The launch path supplies an exact window handle whenever possible.
+                if expected_profile in profile_args:
                     profile_windows.append(candidate)
             except Exception:
                 continue
