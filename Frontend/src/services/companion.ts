@@ -26,7 +26,7 @@ export class CompanionConnectionError extends Error {
   }
 }
 
-/** Browser-to-local desktop automation bridge. The runtime is bundled and managed by the Visionary Nexus Windows app. */
+/** Browser-to-local desktop automation bridge. The runtime is bundled and managed by the Minin Windows app. */
 export async function companionRequest<T = any>(
   path: string,
   method: 'GET' | 'POST' = 'GET',
@@ -53,9 +53,9 @@ export async function companionRequest<T = any>(
   } catch (error) {
     if (error instanceof CompanionConnectionError) throw error
     if (error instanceof DOMException && error.name === 'AbortError') {
-      throw new CompanionConnectionError('Visionary Nexus desktop automation did not respond in time.')
+      throw new CompanionConnectionError('Minin Desktop Automation did not respond in time.')
     }
-    throw new CompanionConnectionError('Cannot reach Visionary Nexus desktop automation. Restart the Visionary Nexus Windows app and allow local-network access if prompted.')
+    throw new CompanionConnectionError('Cannot reach Minin Desktop Automation. Start the Minin Windows app and allow local-network access if Windows asks.')
   } finally {
     window.clearTimeout(timeout)
   }
