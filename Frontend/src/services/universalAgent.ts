@@ -14,6 +14,7 @@ type WorkflowStep = {
 type ResearchSource = { number?: number; title: string; url: string; domain?: string; text?: string }
 type InteractionRunner = (goal: string) => Promise<{ handled: boolean; message?: string }>
 type ProgressHandler = (message: string) => void
+type ReadinessRunner = () => Promise<{ handled: boolean; message?: string }>
 
 async function postApi(path: string, body: unknown) {
   const response = await apiFetch(path, {
@@ -32,6 +33,7 @@ export async function runUniversalAgentWorkflow(
   message: string,
   runInteraction: InteractionRunner,
   onProgress?: ProgressHandler,
+  runReadiness?: ReadinessRunner,
 ): Promise<{ success: boolean; message: string; sources?: Array<{ title: string; url: string }> }> {
   const plan = await postApi('/api/agent/workflow/plan', { message })
   const steps = (Array.isArray(plan.steps) ? plan.steps : []) as WorkflowStep[]
@@ -66,8 +68,13 @@ export async function runUniversalAgentWorkflow(
       if (!result?.success) throw new Error(result?.error || ('Could not open ' + url + '.'))
       try {
         localStorage.setItem('visionary-target-website-domain-v1', new URL(url).hostname)
+        localStorage.setItem('visionary-target-website-profile-directory-v1', String(result.profile_directory || ''))
         localStorage.removeItem('visionary-target-app-name-v1')
       } catch { /* the website remains open */ }
+      const readiness = runReadiness ? await runReadiness().catch(() => ({ handled: false })) : { handled: false }
+      if (readiness.handled && readiness.message && /sign\s*in|log\s*in|account|verification|captcha|consent|still loading/i.test(readiness.message)) {
+        return { success: false, message: readiness.message + ' I paused the workflow here; tell me when you are ready to continue.' }
+      }
       completed.push('Opened ' + url)
       continue
     }
