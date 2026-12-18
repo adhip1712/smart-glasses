@@ -69,6 +69,7 @@ export async function runUniversalAgentWorkflow(
       try {
         localStorage.setItem('visionary-target-website-domain-v1', new URL(url).hostname)
         localStorage.setItem('visionary-target-website-profile-directory-v1', String(result.profile_directory || ''))
+        localStorage.setItem('visionary-target-website-window-id-v1', String(result.window_id || ''))
         localStorage.removeItem('visionary-target-app-name-v1')
       } catch { /* the website remains open */ }
       const readiness = runReadiness ? await runReadiness().catch(() => ({ handled: false })) : { handled: false }
