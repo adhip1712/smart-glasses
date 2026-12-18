@@ -14,6 +14,7 @@ export type CompanionAutomationHealth = {
     preferred_profile_directory?: string
     profile_count?: number
     profiles?: { directory: string; name: string; preferred?: boolean; selected?: boolean }[]
+    site_exceptions?: { domain: string; profile_directory: string; profile_name: string }[]
   }
   browser?: { installed?: boolean; connected?: boolean; browser?: string; error?: string }
 }
@@ -73,5 +74,20 @@ export async function setCompanionChromeProfile(profileDirectory: string) {
     '/browser/profile',
     'POST',
     { profile_directory: profileDirectory },
+  )
+}
+export async function setCompanionChromeProfileException(domain: string, profileDirectory: string) {
+  return companionRequest<{ success: boolean; domain?: string; profile_directory?: string; profile_name?: string; error?: string }>(
+    '/browser/profile-exception',
+    'POST',
+    { domain, profile_directory: profileDirectory },
+  )
+}
+
+export async function removeCompanionChromeProfileException(domain: string) {
+  return companionRequest<{ success: boolean; domain?: string; removed?: boolean; error?: string }>(
+    '/browser/profile-exception',
+    'POST',
+    { domain, remove: true },
   )
 }
