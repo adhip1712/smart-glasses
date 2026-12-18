@@ -428,7 +428,7 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/website/resolve":
                 result = resolve_website_domain(data.get("domain")); return self.reply(200 if result.get("success") else 404, result)
             if path == "/website/activate":
-                result = activate_browser_tab(data.get("domain"), data.get("activity"), data.get("window_id")); return self.reply(200 if result.get("success") else 409, result)
+                result = activate_browser_tab(data.get("domain"), data.get("activity"), data.get("window_id"), data.get("profile_directory")); return self.reply(200 if result.get("success") else 409, result)
             if path == "/spotify/search":
                 result = search_spotify_query(data.get("query")); return self.reply(200 if result.get("success") else 409, result)
             if path == "/spotify/play":
