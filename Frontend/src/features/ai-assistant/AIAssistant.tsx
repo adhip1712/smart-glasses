@@ -2394,7 +2394,7 @@ const AIAssistant: React.FC<{ onNavigate?: (destination: string) => void }> = ({
         if (["workflow", "research", "artifact"].includes(String(featureIntent?.intent || ""))) {
           setIsThinking(true)
           try {
-            const workflow = await runUniversalAgentWorkflow(message, executeAiWindowsAgent)
+            const workflow = await runUniversalAgentWorkflow(message, executeAiWindowsAgent, undefined, () => executeAiWindowsAgent('', true))
             addLocalMessage(workflow.message)
             speakResponse(workflow.message)
             return
