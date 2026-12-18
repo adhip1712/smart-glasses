@@ -107,6 +107,7 @@ export function rememberSuccessfulAppAction(name: string, category: AppCategory,
       localStorage.setItem('visionary-target-app-name-v1', name)
       localStorage.removeItem('visionary-target-website-domain-v1')
       localStorage.removeItem('visionary-target-website-profile-directory-v1')
+      localStorage.removeItem('visionary-target-website-window-id-v1')
       localStorage.removeItem(ACTIVE_ACTIVITY_CONTEXT_KEY)
       localStorage.removeItem('visionary-opened-website-context-v1')
     } catch { /* retain in-memory app context */ }
@@ -352,6 +353,7 @@ export async function executeUniversalAppCommand(input: string, activity?: strin
         try {
           localStorage.setItem('visionary-target-website-domain-v1', new URL(app.url).hostname)
           localStorage.setItem('visionary-target-website-profile-directory-v1', String(result.profile_directory || ''))
+          localStorage.setItem('visionary-target-website-window-id-v1', String(result.window_id || ''))
           localStorage.removeItem('visionary-target-app-name-v1')
           localStorage.removeItem(ACTIVE_ACTIVITY_CONTEXT_KEY)
           localStorage.removeItem('visionary-opened-website-context-v1')
@@ -432,6 +434,7 @@ export async function executeUniversalAppCommand(input: string, activity?: strin
       try {
         localStorage.setItem('visionary-target-website-domain-v1', domain)
         localStorage.setItem('visionary-target-website-profile-directory-v1', String(openedResult.profile_directory || ''))
+        localStorage.setItem('visionary-target-website-window-id-v1', String(openedResult.window_id || ''))
         localStorage.removeItem(ACTIVE_ACTIVITY_CONTEXT_KEY)
         localStorage.removeItem('visionary-opened-website-context-v1')
       } catch { /* target can still be opened */ }
@@ -445,7 +448,7 @@ export async function executeUniversalAppCommand(input: string, activity?: strin
       await new Promise(resolve => window.setTimeout(resolve, 1400))
       // Opening a URL can leave Chrome focused on its previous tab. Activate
       // the newly opened tab by its domain before inspecting or clicking page controls.
-      const activation = await companionJson('/website/activate', 'POST', { domain, activity, profile_directory: openedResult.profile_directory }).catch(() => null)
+      const activation = await companionJson('/website/activate', 'POST', { domain, activity, profile_directory: openedResult.profile_directory, window_id: openedResult.window_id }).catch(() => null)
       if (!activation?.success) {
         return { handled: true, message: 'Opened ' + domain + ', but I could not activate its browser tab. I did not inspect or click another website. ' + (activation?.error || 'Bring the requested tab to the foreground and try again.') }
       }
@@ -516,9 +519,11 @@ export async function executeAiWindowsAgent(input: string, readinessOnly = false
   let domain = ''
   let appName = ''
   let profileDirectory = ''
+  let targetWindowId = ''
   try {
     domain = localStorage.getItem('visionary-target-website-domain-v1') || ''
     profileDirectory = localStorage.getItem('visionary-target-website-profile-directory-v1') || ''
+    targetWindowId = localStorage.getItem('visionary-target-website-window-id-v1') || ''
     appName = localStorage.getItem('visionary-target-app-name-v1') || getLastOpenedApp() || ''
   } catch { appName = getLastOpenedApp() || '' }
   if (!domain && !appName) {
@@ -553,7 +558,7 @@ export async function executeAiWindowsAgent(input: string, readinessOnly = false
       let activationError = ''
       for (let attempt = 0; attempt < 12; attempt++) {
         try {
-          activated = await companionJson('/website/activate', 'POST', { domain, profile_directory: profileDirectory })
+          activated = await companionJson('/website/activate', 'POST', { domain, profile_directory: profileDirectory, window_id: targetWindowId })
           if (activated?.success) break
           activationError = String(activated?.error || 'The target tab is not visible yet.')
         } catch (error) {
@@ -985,9 +990,10 @@ export async function executeWindowsUiCommand(input: string): Promise<{ handled:
       // Visionary Nexus is foreground while the user types. Reactivate the last explicitly opened website before inspecting.
       let targetDomain = ''
       let targetProfile = ''
-      try { targetDomain = localStorage.getItem('visionary-target-website-domain-v1') || ''; targetProfile = localStorage.getItem('visionary-target-website-profile-directory-v1') || '' } catch { targetDomain = '' }
+      let targetWindow = ''
+      try { targetDomain = localStorage.getItem('visionary-target-website-domain-v1') || ''; targetProfile = localStorage.getItem('visionary-target-website-profile-directory-v1') || ''; targetWindow = localStorage.getItem('visionary-target-website-window-id-v1') || '' } catch { targetDomain = '' }
       if (targetDomain) {
-        const activation = await companionJson('/website/activate', 'POST', { domain: targetDomain, profile_directory: targetProfile }).catch(() => null)
+        const activation = await companionJson('/website/activate', 'POST', { domain: targetDomain, profile_directory: targetProfile, window_id: targetWindow }).catch(() => null)
         if (!activation?.success) return { handled: true, message: 'I could not switch to the website you last opened (' + targetDomain + '). I did not inspect or click the Visionary Nexus tab. ' + String(activation?.error || 'Open the target website and try again.') }
       }
       const freshInspection = await companionJson('/website/inspect').catch(() => null)
