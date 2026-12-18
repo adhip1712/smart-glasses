@@ -113,7 +113,7 @@ class WebsiteInspectRouteTests(unittest.TestCase):
             status, result = self.request("POST", "/website/activate", {"domain": "chess.com", "window_id": "123"})
         self.assertEqual(status, 200)
         self.assertEqual(result, expected)
-        activate.assert_called_once_with("chess.com", None, "123")
+        activate.assert_called_once_with("chess.com", None, "123", None)
 
     def test_ui_hover_point_route_uses_exact_window_and_coordinates(self):
         expected = {"success": True, "window_id": "123", "x": 0.5, "y": 0.3, "action": "hover_point"}
