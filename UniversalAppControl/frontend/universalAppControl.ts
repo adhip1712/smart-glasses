@@ -664,8 +664,8 @@ export async function executeAiWindowsAgent(input: string, readinessOnly = false
           const afterControls = Array.isArray(after?.controls) ? after.controls : []
           const afterEvidence = [after?.title || '', ...(Array.isArray(after?.visible_text) ? after.visible_text : []),
             ...afterControls.map((item: any) => String(item.name || ''))].join(' ').toLocaleLowerCase()
-          const afterSignIn = afterControls.some((item: any) => /^(?:sign\\s*in|log\\s*in|login|sign\\s*up|create account|register)$/i.test(String(item.name || '').trim()))
-            || /sign\\s*in to continue|log\\s*in to continue|account required|captcha|verify you are human|confirm your age/i.test(afterEvidence)
+          const afterSignIn = afterControls.some((item: any) => /^(?:sign\s*in|log\s*in|login|sign\s*up|create account|register)$/i.test(String(item.name || '').trim()))
+            || /sign\s*in to continue|log\s*in to continue|account required|captcha|verify you are human|confirm your age/i.test(afterEvidence)
           if (afterSignIn) return { handled: true, message: 'The website now requires sign-in or verification before continuing. Complete that step yourself in the selected Chrome profile, then tell me to continue. I will inspect the page again.' }
           const changed = Boolean(after?.success && (
             String(after.title || '') !== pageTitle ||
@@ -725,8 +725,8 @@ export async function executeAiWindowsAgent(input: string, readinessOnly = false
           const afterControls = Array.isArray(after?.controls) ? after.controls : []
           const afterText = Array.isArray(after?.visible_text) ? after.visible_text.join(' ') : ''
           const afterEvidence = [after?.title || '', afterText, ...afterControls.map((item: any) => String(item.name || ''))].join(' ').toLocaleLowerCase()
-          const afterSignInControl = afterControls.some((item: any) => /^(?:sign\\s*in|log\\s*in|login|sign\\s*up|create account|register)$/i.test(String(item.name || '').trim()))
-          const afterGateText = /sign\\s*in to continue|log\\s*in to continue|account required|captcha|verify you are human|confirm your age|accept cookies to continue/i.test(afterEvidence)
+          const afterSignInControl = afterControls.some((item: any) => /^(?:sign\s*in|log\s*in|login|sign\s*up|create account|register)$/i.test(String(item.name || '').trim()))
+          const afterGateText = /sign\s*in to continue|log\s*in to continue|account required|captcha|verify you are human|confirm your age|accept cookies to continue/i.test(afterEvidence)
           if (isWebsite && ((!hasSignInControl && afterSignInControl) || afterGateText)) {
             return { handled: true, message: 'The website now requires sign-in or verification before continuing. Complete that step yourself in the selected Chrome profile, then tell me to continue. I will inspect the page again.' }
           }
