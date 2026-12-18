@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { apiFetch, getSessionApiUrl, getStoredUser, getToken, readJson, setSession } from '../../services/api'
 import { isSupportedMusicProvider, normalizePreference } from '../../services/preferences'
-import { getCompanionAutomationHealth, inspectCompanionBrowserPage, setCompanionChromeProfile, type CompanionAutomationHealth } from '../../services/companion'
+import { getCompanionAutomationHealth, inspectCompanionBrowserPage, setCompanionChromeProfile, setCompanionChromeProfileException, removeCompanionChromeProfileException, type CompanionAutomationHealth } from '../../services/companion'
 
 function Toggle({
   value,
@@ -277,6 +277,8 @@ export default function Settings({ onSignOut }: { onSignOut?: () => void }) {
   const [browserInspection, setBrowserInspection] = useState('')
   const [chromeProfileDirectory, setChromeProfileDirectory] = useState('')
   const [chromeProfileStatus, setChromeProfileStatus] = useState('')
+  const [chromeExceptionDomain, setChromeExceptionDomain] = useState('')
+  const [chromeExceptionProfile, setChromeExceptionProfile] = useState('')
 
 
   const refreshAutomationHealth = async () => {
@@ -286,6 +288,7 @@ export default function Settings({ onSignOut }: { onSignOut?: () => void }) {
       const health = await getCompanionAutomationHealth()
       setAutomationHealth(health)
       setChromeProfileDirectory(health.browser_setup?.preferred_profile_directory || '')
+      setChromeExceptionProfile(health.browser_setup?.preferred_profile_directory || health.browser_setup?.profiles?.[0]?.directory || '')
       const browserReady = health.browser?.installed === true && health.browser?.connected === true
       const desktopReady = health.desktop_uia_available === true
       setAutomationStatus(
@@ -328,6 +331,56 @@ export default function Settings({ onSignOut }: { onSignOut?: () => void }) {
       setChromeProfileStatus('Saved. New website launches will use this Chrome profile.')
     } catch (error) {
       setChromeProfileStatus(error instanceof Error ? error.message : 'Could not save the Chrome profile.')
+    }
+  }
+
+  const saveChromeProfileException = async () => {
+    const domain = chromeExceptionDomain.trim()
+    if (!domain || !chromeExceptionProfile) {
+      setChromeProfileStatus('Enter a website domain and choose a Chrome profile.')
+      return
+    }
+    setChromeProfileStatus('Saving website exception…')
+    try {
+      const saved = await setCompanionChromeProfileException(domain, chromeExceptionProfile)
+      if (!saved?.success || !saved.domain) throw new Error(saved?.error || 'Could not save the website exception.')
+      const exception = {
+        domain: saved.domain,
+        profile_directory: String(saved.profile_directory || chromeExceptionProfile),
+        profile_name: String(saved.profile_name || chromeExceptionProfile),
+      }
+      setAutomationHealth(current => current?.browser_setup ? ({
+        ...current,
+        browser_setup: {
+          ...current.browser_setup,
+          site_exceptions: [
+            ...(current.browser_setup.site_exceptions || []).filter(item => item.domain !== exception.domain),
+            exception,
+          ].sort((a, b) => a.domain.localeCompare(b.domain)),
+        },
+      }) : current)
+      setChromeExceptionDomain('')
+      setChromeProfileStatus(exception.domain + ' will open in ' + exception.profile_name + '.')
+    } catch (error) {
+      setChromeProfileStatus(error instanceof Error ? error.message : 'Could not save the website exception.')
+    }
+  }
+
+  const deleteChromeProfileException = async (domain: string) => {
+    setChromeProfileStatus('Removing website exception…')
+    try {
+      const result = await removeCompanionChromeProfileException(domain)
+      if (!result?.success) throw new Error(result?.error || 'Could not remove the website exception.')
+      setAutomationHealth(current => current?.browser_setup ? ({
+        ...current,
+        browser_setup: {
+          ...current.browser_setup,
+          site_exceptions: (current.browser_setup.site_exceptions || []).filter(item => item.domain !== domain),
+        },
+      }) : current)
+      setChromeProfileStatus('Removed the ' + domain + ' profile exception.')
+    } catch (error) {
+      setChromeProfileStatus(error instanceof Error ? error.message : 'Could not remove the website exception.')
     }
   }
 
@@ -647,6 +700,48 @@ export default function Settings({ onSignOut }: { onSignOut?: () => void }) {
               ))}
             </select>
           </SettingRow>
+        ) : null}
+        {automationHealth?.browser_setup?.profiles?.length ? (
+          <div className="space-y-3 rounded-xl border border-white/10 bg-white/[0.02] p-3">
+            <div className="font-mono text-[10px] uppercase tracking-widest text-white/55">Website profile exceptions</div>
+            <p className="font-mono text-[10px] text-white/40">Choose a different Chrome profile for a specific website. Subdomains use the same exception.</p>
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]">
+              <input
+                aria-label="Website domain"
+                placeholder="youtube.com"
+                value={chromeExceptionDomain}
+                onChange={event => setChromeExceptionDomain(event.target.value)}
+                className="min-w-0 rounded-lg border border-white/15 bg-transparent px-3 py-2 font-mono text-xs text-white outline-none"
+              />
+              <select
+                aria-label="Chrome profile for website"
+                value={chromeExceptionProfile}
+                onChange={event => setChromeExceptionProfile(event.target.value)}
+                className="min-w-0 rounded-lg border border-white/15 px-3 py-2 font-mono text-xs text-white outline-none"
+                style={{ background: '#10291b' }}
+              >
+                {automationHealth.browser_setup.profiles.map(profile => (
+                  <option key={profile.directory} value={profile.directory} style={{ background: '#0a1b12', color: '#d8f0e1' }}>{profile.name}</option>
+                ))}
+              </select>
+              <button type="button" disabled={automationBusy || !chromeExceptionDomain.trim()} onClick={() => { void saveChromeProfileException() }}
+                className="rounded-lg border border-emerald-300/30 px-3 py-2 font-mono text-xs text-emerald-200 hover:bg-emerald-300/10 disabled:opacity-40">
+                Add exception
+              </button>
+            </div>
+            {(automationHealth.browser_setup.site_exceptions || []).map(exception => (
+              <div key={exception.domain} className="flex items-center justify-between gap-3 border-t border-white/10 pt-2">
+                <div className="min-w-0">
+                  <div className="font-mono text-xs text-white/80">{exception.domain}</div>
+                  <div className="font-mono text-[10px] text-white/40">Opens in {exception.profile_name}</div>
+                </div>
+                <button type="button" disabled={automationBusy} onClick={() => { void deleteChromeProfileException(exception.domain) }}
+                  className="rounded-lg border border-white/15 px-2 py-1 font-mono text-[10px] text-white/65 hover:bg-white/10 disabled:opacity-40">
+                  Remove
+                </button>
+              </div>
+            ))}
+          </div>
         ) : null}
         {chromeProfileStatus && <p role="status" className="font-mono text-[10px] text-white/45">{chromeProfileStatus}</p>}
         <div className="flex flex-wrap items-center gap-3">
