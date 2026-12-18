@@ -412,8 +412,35 @@ def ensure_browser_session(allow_launch=False):
 def browser_session_status(allow_launch=False):
     return ensure_browser_session(allow_launch=allow_launch)
 
+def _foreground_chrome_window(hostname, timeout=5.0):
+    """Return the foreground Chrome window handle after a user-requested launch."""
+    if os.name != "nt":
+        return ""
+    import ctypes
+    deadline = time.monotonic() + timeout
+    brand = str(hostname or "").casefold().removeprefix("www.").split(".", 1)[0]
+    user32 = ctypes.windll.user32
+    while time.monotonic() < deadline:
+        try:
+            handle = int(user32.GetForegroundWindow() or 0)
+            if handle:
+                process_id = ctypes.c_ulong()
+                user32.GetWindowThreadProcessId(handle, ctypes.byref(process_id))
+                process = psutil.Process(int(process_id.value))
+                length = user32.GetWindowTextLengthW(handle)
+                buffer = ctypes.create_unicode_buffer(max(2, length + 1))
+                user32.GetWindowTextW(handle, buffer, len(buffer))
+                title = buffer.value.casefold()
+                if process.name().casefold() == "chrome.exe" and brand and brand in title:
+                    return str(handle)
+        except (psutil.Error, OSError, ValueError):
+            pass
+        time.sleep(0.15)
+    return ""
+
+
 def open_in_user_chrome(url):
-    """Open a URL in the user's last-used Chrome profile, preserving its sign-in."""
+    """Open a URL in the configured Chrome profile, preserving its sign-in."""
     installed = list(_candidates())
     selected = next((item for item in installed if item[1] == "Google Chrome"), None)
     if not selected:
@@ -437,8 +464,9 @@ def open_in_user_chrome(url):
     if matched_exception:
         profile = matched_exception["profile_directory"]
 
-    subprocess.Popen([executable, f"--profile-directory={profile}", str(url)], close_fds=True)
+    subprocess.Popen([executable, "--new-window", f"--profile-directory={profile}", str(url)], close_fds=True)
+    window_id = _foreground_chrome_window(hostname)
     profile_info = next((item for item in inventory["profiles"] if item["directory"] == profile), {})
     return {"success": True, "url": str(url), "browser": "Google Chrome", "profile_directory": profile,
             "profile_name": profile_info.get("name", profile), "matched_exception": matched_exception["domain"] if matched_exception else "",
-            "kind": "chrome_user_profile"}
+            "window_id": window_id, "kind": "chrome_user_profile"}
