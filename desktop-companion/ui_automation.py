@@ -484,7 +484,7 @@ def inspect_active_website(window_id=None):
     }
 
 
-def activate_browser_tab(domain, activity=None, window_id=None):
+def activate_browser_tab(domain, activity=None, window_id=None, profile_directory=None):
     """Activate the newest matching browser tab, optionally scoped to one exact window."""
     import time
     host = str(domain or "").strip().casefold().removeprefix("www.")
@@ -492,6 +492,24 @@ def activate_browser_tab(domain, activity=None, window_id=None):
     if not host or "." not in host:
         raise ValueError("Provide a valid website domain.")
     windows = _windows()
+    if profile_directory:
+        import psutil
+        expected_profile = str(profile_directory).strip().casefold()
+        profile_windows = []
+        for candidate in windows:
+            try:
+                arguments = [str(value).casefold() for value in psutil.Process(int(candidate.element_info.process_id)).cmdline()]
+                profile_args = [
+                    argument.split("=", 1)[1] for argument in arguments
+                    if argument.startswith("--profile-directory=")
+                ]
+                if expected_profile in profile_args:
+                    profile_windows.append(candidate)
+            except Exception:
+                continue
+        windows = profile_windows
+        if not windows:
+            return {"success": False, "error": "No Chrome window was found for the selected profile. Open the site again and retry."}
     if window_id is not None and str(window_id).strip():
         requested_window_id = str(window_id).strip()
         if not requested_window_id.isdigit():
