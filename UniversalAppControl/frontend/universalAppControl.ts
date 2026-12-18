@@ -509,8 +509,10 @@ export async function executeAiWindowsAgent(input: string, readinessOnly = false
 
   let domain = ''
   let appName = ''
+  let profileDirectory = ''
   try {
     domain = localStorage.getItem('visionary-target-website-domain-v1') || ''
+    profileDirectory = localStorage.getItem('visionary-target-website-profile-directory-v1') || ''
     appName = localStorage.getItem('visionary-target-app-name-v1') || getLastOpenedApp() || ''
   } catch { appName = getLastOpenedApp() || '' }
   if (!domain && !appName) {
@@ -545,7 +547,7 @@ export async function executeAiWindowsAgent(input: string, readinessOnly = false
       let activationError = ''
       for (let attempt = 0; attempt < 12; attempt++) {
         try {
-          activated = await companionJson('/website/activate', 'POST', { domain })
+          activated = await companionJson('/website/activate', 'POST', { domain, profile_directory: profileDirectory })
           if (activated?.success) break
           activationError = String(activated?.error || 'The target tab is not visible yet.')
         } catch (error) {
@@ -555,9 +557,9 @@ export async function executeAiWindowsAgent(input: string, readinessOnly = false
       }
       if (!activated?.success) return { handled: true, message: 'I could not activate your last target website (' + domain + ') after waiting for the browser tab to appear. I did not inspect or interact with the Visionary Nexus tab. ' + activationError }
       stage = 'inspecting ' + domain
-      const inspection = await companionJson('/website/inspect')
-      if (!inspection?.success || !inspection.window_id) return { handled: true, message: 'Universal App Control could not inspect the target website. The Visionary Nexus tab was not used as a fallback.' }
-      windowId = String(inspection.window_id)
+      const inspection = await companionJson('/website/inspect', 'POST', { window_id: String(activated.window_id || '') })
+      if (!inspection?.success || !inspection.window_id || String(inspection.window_id) !== String(activated.window_id)) return { handled: true, message: 'Universal App Control could not inspect the exact Chrome window it activated. It stopped without switching to another browser window or the Minin assistant.' }
+      windowId = String(activated.window_id)
       pageTitle = String(inspection.title || domain)
       visibleText = Array.isArray(inspection.visible_text) ? inspection.visible_text.slice(0, 100) : []
       controls = Array.isArray(inspection.controls) ? inspection.controls.slice(0, 120) : []
@@ -585,7 +587,7 @@ export async function executeAiWindowsAgent(input: string, readinessOnly = false
         // Re-select the requested domain inside the exact browser window captured
         // at task start. Never follow a different window or silently switch targets.
         stage = 're-selecting ' + domain
-        const targetTab = await companionJson('/website/activate', 'POST', { domain, window_id: windowId }).catch(() => null)
+        const targetTab = await companionJson('/website/activate', 'POST', { domain, window_id: windowId, profile_directory: profileDirectory }).catch(() => null)
         if (!targetTab?.success || String(targetTab.window_id) !== windowId) {
           return { handled: true, message: 'The original ' + domain + ' tab is no longer available in its original browser window. I stopped without interacting with another tab.' }
         }
