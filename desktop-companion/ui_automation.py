@@ -492,7 +492,7 @@ def activate_browser_tab(domain, activity=None, window_id=None, profile_director
     if not host or "." not in host:
         raise ValueError("Provide a valid website domain.")
     windows = _windows()
-    if profile_directory:
+    if profile_directory and not (window_id is not None and str(window_id).strip()):
         import psutil
         expected_profile = str(profile_directory).strip().casefold()
         profile_windows = []
