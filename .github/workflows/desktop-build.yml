@@ -47,6 +47,13 @@ jobs:
         working-directory: desktop
         run: npm ci
 
+      - name: Test Chrome profile routing and browser targeting
+        shell: pwsh
+        run: |
+          Push-Location desktop-companion
+          python -m unittest test_browser_launcher test_chrome_profile_routes
+          Pop-Location
+
       - name: Build installer without publishing
         working-directory: desktop
         run: npm run dist:win -- --publish never
