@@ -64,5 +64,30 @@ class ChromeProfileRouteTests(unittest.TestCase):
         save_profile.assert_called_once_with("C:\\not-a-profile")
 
 
+    @patch.object(
+        companion,
+        "set_chrome_profile_exception",
+        return_value={"success": True, "domain": "youtube.com", "profile_directory": "Profile 2", "profile_name": "Study"},
+    )
+    def test_site_exception_route_saves_profile_mapping(self, save_exception):
+        status, payload = self.post("/browser/profile-exception", {
+            "domain": "youtube.com", "profile_directory": "Profile 2",
+        })
+        self.assertEqual(status, 200)
+        self.assertTrue(payload["success"])
+        save_exception.assert_called_once_with("youtube.com", "Profile 2")
+
+    @patch.object(
+        companion,
+        "remove_chrome_profile_exception",
+        return_value={"success": True, "domain": "youtube.com", "removed": True},
+    )
+    def test_site_exception_route_removes_mapping(self, remove_exception):
+        status, payload = self.post("/browser/profile-exception", {"domain": "youtube.com", "remove": True})
+        self.assertEqual(status, 200)
+        self.assertTrue(payload["removed"])
+        remove_exception.assert_called_once_with("youtube.com")
+
+
 if __name__ == "__main__":
     unittest.main()
