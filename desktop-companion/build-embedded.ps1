@@ -26,7 +26,7 @@ $PyArgs = @(
   "--collect-all", "playwright", "--collect-all", "pywinauto", "--collect-submodules", "pywinauto",
   "--collect-all", "pycaw", "--collect-all", "comtypes", "--collect-submodules", "comtypes", "--collect-submodules", "win32com",
   "--hidden-import", "psutil", "--hidden-import", "pythoncom",
-  "--hidden-import", "pywintypes", "--hidden-import", "win32timezone", "--hidden-import", "win32com.client", "--hidden-import", "comtypes.gen.UIAutomationClient",
+  "--hidden-import", "pywintypes", "--hidden-import", "win32timezone", "--hidden-import", "win32com.client", "--hidden-import", "pywinauto.uia_defines", "--collect-all", "win32com",
   ".\companion.py"
 )
 python @PyArgs
