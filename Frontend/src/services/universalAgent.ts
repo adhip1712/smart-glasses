@@ -64,12 +64,18 @@ export async function runUniversalAgentWorkflow(
       const url = String(step.url || '').trim()
       if (!/^https?:\/\//i.test(url)) throw new Error('The workflow did not provide a valid website URL.')
       onProgress?.('Step ' + (index + 1) + '/' + steps.length + ': opening ' + url)
-      const result = await companionRequest<any>('/open-url', 'POST', { url })
-      if (!result?.success) throw new Error(result?.error || ('Could not open ' + url + '.'))
+      // Standalone web mode: open the requested site directly from the user's
+      // browser. This path deliberately does not call the Minin Desktop loopback
+      // service. Browser popup settings may block this after the AI planner runs.
+      const openedWindow = window.open(url, '_blank')
+      if (!openedWindow) {
+        throw new Error('Your browser blocked the new tab. Allow pop-ups for heyminin.vercel.app and try again. This standalone website mode does not require Minin Desktop.')
+      }
       try {
+        openedWindow.opener = null
         localStorage.setItem('visionary-target-website-domain-v1', new URL(url).hostname)
-        localStorage.setItem('visionary-target-website-profile-directory-v1', String(result.profile_directory || ''))
-        localStorage.setItem('visionary-target-website-window-id-v1', String(result.window_id || ''))
+        localStorage.setItem('visionary-target-website-profile-directory-v1', '')
+        localStorage.setItem('visionary-target-website-window-id-v1', '')
         localStorage.removeItem('visionary-target-app-name-v1')
       } catch { /* the website remains open */ }
       const readiness = runReadiness ? await runReadiness().catch(() => ({ handled: false })) : { handled: false }
