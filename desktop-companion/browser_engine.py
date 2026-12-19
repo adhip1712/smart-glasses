@@ -142,7 +142,6 @@ def _locator(page, by: str, target: str, role: str | None = None):
             page.get_by_label(target, exact=True),
             page.get_by_placeholder(target, exact=True),
             page.get_by_title(target, exact=True),
-            page.locator("[aria-label]").filter(has=page.locator("[aria-label]").get_by_text(target, exact=True)),
             page.get_by_text(target, exact=True),
         ]
         for candidate in candidates:
