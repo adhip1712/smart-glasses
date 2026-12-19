@@ -421,7 +421,7 @@ class Handler(BaseHTTPRequestHandler):
                 setup = ensure_browser_session()
                 if not setup.get("success"): return self.reply(503, setup)
                 result = click_browser_element(
-                    data.get("target"), data.get("by", "text"), data.get("role"),
+                    data.get("target"), data.get("by", "auto"), data.get("role"),
                     data.get("expected_url"), data.get("expected_text"), data.get("expected_selector"),
                     data.get("important", True), data.get("confirmed", False),
                     data.get("expected_page_title"),
@@ -436,7 +436,7 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/browser/fill":
                 setup = ensure_browser_session()
                 if not setup.get("success"): return self.reply(503, setup)
-                result = fill_browser_element(data.get("target"), data.get("value"), data.get("by", "label"), data.get("role"))
+                result = fill_browser_element(data.get("target"), data.get("value"), data.get("by", "auto"), data.get("role"))
                 return self.reply(200 if result.get("success") else 409, result)
             if path == "/website/inspect":
                 try:
