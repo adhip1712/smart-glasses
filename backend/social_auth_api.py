@@ -3,7 +3,7 @@ from pathlib import Path
 from dotenv import load_dotenv
 load_dotenv(Path(__file__).resolve().parent.parent / '.env')
 from datetime import datetime,timedelta
-from urllib.parse import urlencode
+from urllib.parse import urlencode,urlsplit
 import httpx,jwt
 from fastapi import APIRouter,HTTPException,Request
 from fastapi.responses import RedirectResponse
@@ -18,6 +18,16 @@ except ImportError:
  from auth_api import _hash_password,_session_response
 router=APIRouter(prefix="/api/auth",tags=["social auth"])
 FRONT=os.getenv("OAUTH_FRONTEND_URL","http://localhost:8443").rstrip("/")
+_ALLOWED_FRONTENDS={FRONT,"https://heyminin.vercel.app"}
+_ALLOWED_FRONTENDS.update(x.strip().rstrip("/") for x in os.getenv("OAUTH_ALLOWED_FRONTEND_ORIGINS","").split(",") if x.strip())
+def safe_frontend_origin(candidate):
+ if candidate=="visionary-nexus://auth": return candidate
+ try:
+  parsed=urlsplit(candidate)
+  origin=f"{parsed.scheme}://{parsed.netloc}"
+  if parsed.scheme=="https" and parsed.netloc and not parsed.username and not parsed.password and not parsed.path and not parsed.query and not parsed.fragment and origin in _ALLOWED_FRONTENDS: return origin
+ except Exception: pass
+ return FRONT
 BACK=os.getenv("OAUTH_BACKEND_URL","http://localhost:8000").rstrip("/")
 COOKIE="vn_oauth_state"
 CFG={"google":("GOOGLE_CLIENT_ID","GOOGLE_CLIENT_SECRET"),"facebook":("FACEBOOK_CLIENT_ID","FACEBOOK_CLIENT_SECRET"),"apple":("APPLE_CLIENT_ID","APPLE_CLIENT_SECRET"),"microsoft":("MICROSOFT_CLIENT_ID","MICROSOFT_CLIENT_SECRET"),"github":("GITHUB_CLIENT_ID","GITHUB_CLIENT_SECRET")}
@@ -45,7 +55,7 @@ def start(provider:str,frontend_origin:str=""):
  client,secret,ready=conf(provider)
  if not ready: raise HTTPException(503,"Add this provider's credentials to the backend environment first.")
  red=os.getenv(provider.upper()+"_REDIRECT_URI",BACK+"/api/auth/oauth/"+provider+"/callback")
- desktop_origin="visionary-nexus://auth" if frontend_origin=="visionary-nexus://auth" else FRONT
+ desktop_origin=safe_frontend_origin(frontend_origin)
  state=secrets.token_urlsafe(32)+"."+base64.urlsafe_b64encode(desktop_origin.encode("utf-8")).decode("ascii").rstrip("=")
  Identity.__table__.create(bind=engine,checkfirst=True); Ticket.__table__.create(bind=engine,checkfirst=True); OAuthState.__table__.create(bind=engine,checkfirst=True); db=SessionLocal(); db.add(OAuthState(state_hash=hashlib.sha256(state.encode()).hexdigest(),provider=provider,expires_at=datetime.utcnow()+timedelta(minutes=10))); db.commit(); db.close(); scope={"google":"openid email profile","facebook":"email public_profile","apple":"name email","microsoft":"openid profile email User.Read","github":"read:user user:email"}[provider]
  q={"client_id":client,"redirect_uri":red,"response_type":"code","scope":scope,"state":state}
@@ -121,7 +131,7 @@ def frontend_from_state(state):
  try:
   encoded=state.rsplit(".",1)[1]
   decoded=base64.urlsafe_b64decode(encoded+"="*((4-len(encoded)%4)%4)).decode("utf-8")
-  return "visionary-nexus://auth" if decoded=="visionary-nexus://auth" else FRONT
+  return safe_frontend_origin(decoded)
  except Exception:
   return FRONT
 def redirect(ticket=None,error=None,frontend_origin=None):
