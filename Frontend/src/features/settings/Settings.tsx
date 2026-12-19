@@ -298,11 +298,14 @@ export default function Settings({ onSignOut }: { onSignOut?: () => void }) {
       setChromeExceptionProfile(health.browser_setup?.preferred_profile_directory || health.browser_setup?.profiles?.[0]?.directory || '')
       const browserReady = health.browser?.installed === true
       const desktopReady = health.desktop_uia_available === true
+      const browserConnected = health.browser?.connected === true
       setAutomationStatus(
         browserReady && desktopReady
-          ? 'Connected — Playwright is ready on demand and Windows UI Automation is available.'
+          ? browserConnected
+            ? 'Minin Desktop Automation is connected. The Playwright browser session is connected, and Windows UI Automation is available.'
+            : 'Minin Desktop Automation is connected. Playwright is installed and ready on demand; it starts a managed browser session when a browser action needs it. Windows UI Automation is available.'
           : [
-              browserReady ? '' : (health.browser?.installed ? 'Playwright is installed and starts when a supported browser action runs.' : 'Playwright browser runtime is unavailable.'),
+              browserReady ? '' : 'Playwright browser runtime is unavailable.',
               desktopReady ? '' : 'PyWinAuto unavailable: ' + String(health.desktop_uia?.error || 'Windows UI Automation could not initialize.'),
             ].filter(Boolean).join(' ')
       )
@@ -476,7 +479,7 @@ export default function Settings({ onSignOut }: { onSignOut?: () => void }) {
       setPreferences(cleaned)
       window.dispatchEvent(new CustomEvent('visionary:preferences-updated', { detail: { rows: cleaned, destination: 'website' } }))
       window.dispatchEvent(new CustomEvent('visionary:universal-preferences-updated', { detail: { preferences: appPreferences } }))
-      setPreferenceSaveStatus('Saved to Visionary Nexus database and verified')
+      setPreferenceSaveStatus('Saved to Minin database and verified')
     } catch (error) {
       try {
         localStorage.setItem('visionary-preferences', payload)
@@ -611,7 +614,7 @@ export default function Settings({ onSignOut }: { onSignOut?: () => void }) {
   }, [theme])
 
   const handleFactoryReset = () => {
-    if (!window.confirm('Reset Visionary Nexus app preferences and appearance to their defaults? Your account, conversations, contacts, device registration and backend data will not be deleted.')) return
+    if (!window.confirm('Reset Minin app preferences and appearance to their defaults? Your account, conversations, contacts, device registration and backend data will not be deleted.')) return
     setAiProvider('Groq'); setAiModel('Llama'); setAiTemp(72); setAiContext(4096)
     setStreamResponse(true); setVoiceResponse(true); setAutoAnalyze(false)
     setCamResolution('1920×1080'); setCamFps('30fps'); setCamHDR(true); setCamNight(false)
@@ -687,15 +690,15 @@ export default function Settings({ onSignOut }: { onSignOut?: () => void }) {
 
       <Section title="Minin Desktop Automation">
         <p className="font-mono text-[10px] leading-relaxed text-white/40">
-          Manage automation from the Minin website. To list Chrome profiles or control browser and Windows apps, this page connects to the Minin automation service running on this PC. A website cannot access local Chrome profiles or native Windows controls by itself.
+          Minin Desktop Automation runs locally in the Minin Windows app. This website connects to that service to use your saved Chrome profile and Windows app controls. Playwright starts its managed browser session on demand; Windows UI Automation can inspect and control supported desktop windows.
         </p>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div className="rounded-xl border border-white/10 bg-white/[0.02] p-3">
             <div className="font-mono text-[10px] uppercase tracking-widest text-white/45">Playwright · Browser</div>
             <div className="mt-2 font-mono text-xs text-white/80">
-              {automationHealth?.browser?.connected ? 'Connected' : automationHealth?.browser?.installed ? 'Installed · not connected' : 'Unavailable'}
+              {automationHealth?.browser?.connected ? 'Connected' : automationHealth?.browser?.installed ? 'Ready · starts on demand' : 'Unavailable'}
             </div>
-            <div className="mt-1 font-mono text-[10px] text-white/35">{automationHealth?.browser?.browser || 'Chromium browser'}</div>
+            <div className="mt-1 font-mono text-[10px] text-white/35">{automationHealth?.browser?.browser || 'Chromium browser'} · managed Playwright session</div>
           </div>
           <div className="rounded-xl border border-white/10 bg-white/[0.02] p-3">
             <div className="font-mono text-[10px] uppercase tracking-widest text-white/45">PyWinAuto · Windows UIA</div>
@@ -805,7 +808,7 @@ export default function Settings({ onSignOut }: { onSignOut?: () => void }) {
         <SettingRow label="Microphone gain"><Slider value={micGain} onChange={setMicGain} color="#a3a3a3" /></SettingRow>
         <SettingRow label="Noise reduction"><Toggle value={micNoise} onChange={setMicNoise} color="#a3a3a3" /></SettingRow>
         <SettingRow label="Echo cancellation"><Toggle value={micEcho} onChange={setMicEcho} color="#a3a3a3" /></SettingRow>
-        <SettingRow label="Custom wake-up call" description="Change the phrase that activates Visionary Nexus">
+        <SettingRow label="Custom wake-up call" description="Change the phrase that activates Minin">
           <input value={wakeWord} onChange={event => setWakeWord(event.target.value)} maxLength={100}
             className="w-44 rounded-lg border border-white/15 bg-black/40 px-3 py-2 font-mono text-xs text-white outline-none" placeholder="e.g. Hey Vision" />
         </SettingRow>
