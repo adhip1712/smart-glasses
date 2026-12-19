@@ -20,12 +20,13 @@ from updater import CURRENT_VERSION, check_for_update, install_latest_update
 try:
     from ui_automation import list_windows, inspect_window, inspect_active_website, activate_browser_tab, perform_action as perform_desktop_action, capture_window, click_window_point, hover_window_point, drag_window_points, save_sticky_note, pause_foreground_audio, resume_foreground_audio, Desktop as UIA_DESKTOP, automation_health as ui_automation_health
 except Exception as _uia_import_exc:
+    _UIA_IMPORT_ERROR = f"{type(_uia_import_exc).__name__}: {_uia_import_exc}"
     def _ui_missing(*args, **kwargs):
         raise RuntimeError("UI automation module is unavailable. Restart or reinstall the Minin desktop app.")
     list_windows = inspect_window = inspect_active_website = activate_browser_tab = perform_desktop_action = capture_window = click_window_point = hover_window_point = drag_window_points = save_sticky_note = pause_foreground_audio = resume_foreground_audio = _ui_missing
     UIA_DESKTOP = None
     def ui_automation_health():
-        return {"available": False, "backend": "uia", "error": f"{type(_uia_import_exc).__name__}: {_uia_import_exc}"}
+        return {"available": False, "backend": "uia", "error": _UIA_IMPORT_ERROR}
 
 try:
     from browser_engine import (
