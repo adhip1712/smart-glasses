@@ -493,7 +493,7 @@ def inspect_active_website(window_id=None):
         return {"success": False, "error": "No visible supported browser window was found. Open the website in a supported browser and try again."}
 
     controls, visible_text = [], []
-    allowed = {"Text", "Button", "Hyperlink", "Link", "TabItem", "MenuItem", "CheckBox", "RadioButton", "ComboBox", "Edit"}
+    allowed = {"Text", "Button", "Hyperlink", "Link", "TabItem", "MenuItem", "CheckBox", "RadioButton", "ComboBox", "Edit", "SplitButton", "ListItem", "TreeItem", "DataItem", "Slider", "Spinner"}
     for control in w.descendants():
         try:
             if not control.is_visible():
@@ -514,18 +514,20 @@ def inspect_active_website(window_id=None):
                     "control_type": control_type,
                     "automation_id": str(info.automation_id or "")[:100],
                     "enabled": bool(control.is_enabled()),
+                    "rectangle": {"left": int(control.rectangle().left), "top": int(control.rectangle().top), "right": int(control.rectangle().right), "bottom": int(control.rectangle().bottom)},
                 })
         except Exception:
             continue
-        if len(controls) >= 100 and len(visible_text) >= 100:
+        if len(controls) >= 250 and len(visible_text) >= 150:
             break
     return {
         "success": True,
         "window_id": str(w.handle),
         "title": w.window_text()[:180],
         "process_name": process_name,
-        "visible_text": visible_text[:100],
-        "controls": controls[:100],
+        "visible_text": visible_text[:150],
+        "controls": controls[:250],
+        "count": len(controls),
     }
 
 
@@ -610,8 +612,8 @@ def perform_action(data):
     control_name = str(data.get("control_name") or "").strip()
     automation_id = str(data.get("automation_id") or "").strip()
     control_type = str(data.get("control_type") or "").strip()
-    if action not in {"click", "hover", "type_text", "press_key"}:
-        raise ValueError("Allowed actions are click, hover, type_text, and press_key.")
+    if action not in {"click", "hover", "type_text", "press_key", "scroll_up", "scroll_down"}:
+        raise ValueError("Allowed actions are click, hover, type_text, press_key, scroll_up, and scroll_down.")
     w = _window(window_id)
     if action in {"click", "hover", "type_text"}:
         if not control_name and not automation_id:
@@ -693,7 +695,7 @@ def perform_action(data):
             if _foreground_root_handle() != w.handle:
                 raise RuntimeError("The target app lost foreground focus during verification.")
     else:
-        key = str(data.get("key") or "").upper()
+        key = ("PAGEUP" if action == "scroll_up" else "PAGEDOWN" if action == "scroll_down" else str(data.get("key") or "").upper())
         allowed = {"TAB", "ESC", "UP", "DOWN", "LEFT", "RIGHT", "HOME", "END", "BACKSPACE", "SPACE", "PAGEUP", "PAGEDOWN"}
         if key not in allowed:
             raise ValueError("That key is not allowed. Use a non-submitting navigation key such as TAB, ESC, or an arrow key.")
