@@ -8,9 +8,12 @@ from __future__ import annotations
 try:
     from pywinauto import Desktop
     from pywinauto.keyboard import send_keys
-except ImportError:
+except Exception as exc:
     Desktop = None
     send_keys = None
+    _PYNWINAUTO_IMPORT_ERROR = f"{type(exc).__name__}: {exc}"
+else:
+    _PYNWINAUTO_IMPORT_ERROR = ""
 
 SENSITIVE_NAMES = ("password", "passcode", "pin", "one-time code", "otp", "security code")
 
@@ -166,11 +169,22 @@ HIGH_IMPACT_NAMES = ("send", "delete", "remove", "purchase", "buy", "checkout", 
 
 def _require():
     if Desktop is None:
-        raise RuntimeError("UI automation is not installed. Re-run desktop-companion\\install.ps1.")
+        detail = _PYNWINAUTO_IMPORT_ERROR or "pywinauto could not be imported."
+        raise RuntimeError("PyWinAuto could not be loaded in this Minin installation: " + detail)
 
 def _windows():
     _require()
     return [w for w in Desktop(backend="uia").windows() if w.is_visible() and w.window_text().strip()]
+
+
+def automation_health():
+    """Exercise the real UIA backend, not merely the pywinauto import."""
+    try:
+        _require()
+        windows = Desktop(backend="uia").windows()
+        return {"available": True, "backend": "uia", "visible_windows": len(windows)}
+    except Exception as exc:
+        return {"available": False, "backend": "uia", "error": f"{type(exc).__name__}: {exc}"}
 
 def list_windows():
     result = []
