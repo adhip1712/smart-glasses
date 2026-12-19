@@ -347,10 +347,19 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(200 if result.get("installed") else 503, result)
         if path == "/browser/inspect":
             try:
-                setup = ensure_browser_session(allow_launch=False)
-                if not setup.get("success"): return self.reply(503, setup)
-                result = inspect_browser_page()
-                return self.reply(200, result)
+                managed = browser_session_status()
+                if managed.get("connected"):
+                    result = inspect_browser_page()
+                    result["automation_mode"] = "playwright"
+                    return self.reply(200, result)
+                # The user's everyday Chrome profile is not Minin's isolated
+                # Playwright profile. Inspect that real browser window through UIA.
+                result = inspect_active_website()
+                if result.get("success"):
+                    result["automation_mode"] = "windows_uia"
+                    result["message"] = "Inspected the active browser window using Windows UI Automation. Playwright starts separately when a managed browser action is requested."
+                    return self.reply(200, result)
+                return self.reply(409, result)
             except RuntimeError as e:
                 return self.reply(503, {"success": False, "error": str(e)})
         if path == "/research/health":
