@@ -289,14 +289,14 @@ export default function Settings({ onSignOut }: { onSignOut?: () => void }) {
       setAutomationHealth(health)
       setChromeProfileDirectory(health.browser_setup?.preferred_profile_directory || '')
       setChromeExceptionProfile(health.browser_setup?.preferred_profile_directory || health.browser_setup?.profiles?.[0]?.directory || '')
-      const browserReady = health.browser?.installed === true && health.browser?.connected === true
+      const browserReady = health.browser?.installed === true
       const desktopReady = health.desktop_uia_available === true
       setAutomationStatus(
         browserReady && desktopReady
-          ? 'Connected — Playwright and Windows UI Automation are available.'
+          ? 'Connected — Playwright is ready on demand and Windows UI Automation is available.'
           : [
               browserReady ? '' : (health.browser?.installed ? 'Playwright is installed and starts when a supported browser action runs.' : 'Playwright browser runtime is unavailable.'),
-              desktopReady ? '' : 'Windows UI Automation is unavailable in this desktop installation.',
+              desktopReady ? '' : 'PyWinAuto unavailable: ' + String(health.desktop_uia?.error || 'Windows UI Automation could not initialize.'),
             ].filter(Boolean).join(' ')
       )
     } catch (error) {
