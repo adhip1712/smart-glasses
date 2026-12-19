@@ -36,12 +36,13 @@ try:
         click_browser_element,
         fill_browser_element,
         press_browser_key,
+        scroll_browser_page,
         research_web,
     )
 except ImportError:
     def _browser_missing(*args, **kwargs):
         raise RuntimeError("Playwright browser automation is unavailable in this Minin desktop installation.")
-    browser_health = inspect_browser_page = navigate_browser = click_browser_element = fill_browser_element = press_browser_key = research_web = _browser_missing
+    browser_health = inspect_browser_page = navigate_browser = click_browser_element = fill_browser_element = press_browser_key = scroll_browser_page = research_web = _browser_missing
 
 
 def perform_action(data):
@@ -427,6 +428,11 @@ class Handler(BaseHTTPRequestHandler):
                 )
                 status = 409 if result.get("requires_confirmation") else 200 if result.get("success") else 400
                 return self.reply(status, result)
+            if path == "/browser/scroll":
+                setup = ensure_browser_session()
+                if not setup.get("success"): return self.reply(503, setup)
+                result = scroll_browser_page(data.get("direction"), data.get("amount", 640), data.get("expected_page_title"))
+                return self.reply(200 if result.get("success") else 409, result)
             if path == "/browser/fill":
                 setup = ensure_browser_session()
                 if not setup.get("success"): return self.reply(503, setup)
