@@ -23,15 +23,19 @@ $PyArgs = @(
   "-m", "PyInstaller", "--noconfirm", "--onedir", "--console",
   "--name", "VisionaryNexusAutomation",
   "--distpath", $Dist, "--workpath", $Work, "--specpath", $Spec,
-  "--collect-all", "playwright", "--collect-all", "pywinauto",
-  "--collect-all", "pycaw", "--collect-all", "comtypes",
+  "--collect-all", "playwright", "--collect-all", "pywinauto", "--collect-submodules", "pywinauto",
+  "--collect-all", "pycaw", "--collect-all", "comtypes", "--collect-submodules", "comtypes", "--collect-submodules", "win32com",
   "--hidden-import", "psutil", "--hidden-import", "pythoncom",
-  "--hidden-import", "pywintypes", "--hidden-import", "win32timezone",
+  "--hidden-import", "pywintypes", "--hidden-import", "win32timezone", "--hidden-import", "win32com.client", "--hidden-import", "comtypes.gen.UIAutomationClient",
   ".\companion.py"
 )
 python @PyArgs
 if ($LASTEXITCODE -ne 0) { throw "Automation runtime packaging failed." }
 $Exe = Join-Path $Dist "VisionaryNexusAutomation\VisionaryNexusAutomation.exe"
 if (-not (Test-Path $Exe)) { throw "Embedded automation executable was not created." }
+Write-Host "Validating frozen PyWinAuto and Playwright imports..."
+$SelfTest = & $Exe --self-test 2>&1
+if ($LASTEXITCODE -ne 0) { throw "Packaged automation self-test failed: $SelfTest" }
+Write-Host ($SelfTest -join "`n")
 Write-Host "Embedded runtime ready: $Exe"
 Write-Host "It will be bundled into the Minin desktop installer; no separate Companion installer is produced."\n
