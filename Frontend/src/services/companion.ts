@@ -20,6 +20,27 @@ export type CompanionAutomationHealth = {
   browser?: { installed?: boolean; connected?: boolean; browser?: string; error?: string }
 }
 
+export type LoopbackPermissionState = 'granted' | 'denied' | 'prompt' | 'unsupported'
+
+/**
+ * Chrome gates HTTPS-to-127.0.0.1 requests behind its Loopback Network Access
+ * permission. Querying is safe on page load; the first actual request must be
+ * initiated by a user gesture while permission is still prompt.
+ */
+export async function getCompanionLoopbackPermissionState(): Promise<LoopbackPermissionState> {
+  if (typeof navigator === 'undefined' || !navigator.permissions?.query) return 'unsupported'
+  try {
+    const status = await navigator.permissions.query({
+      name: 'loopback-network' as PermissionName,
+    })
+    return status.state
+  } catch {
+    // Browsers that do not expose this permission still get a user-gesture
+    // connection attempt, allowing their own permission/security flow to run.
+    return 'unsupported'
+  }
+}
+
 export class CompanionConnectionError extends Error {
   constructor(message: string) {
     super(message)
@@ -37,7 +58,7 @@ export async function companionRequest<T = any>(
   const controller = new AbortController()
   const timeout = window.setTimeout(() => controller.abort(), timeoutMs)
   try {
-    const response = await fetch(COMPANION_URL + path, {
+    const requestOptions = {
       method,
       mode: 'cors',
       credentials: 'omit',
@@ -45,7 +66,10 @@ export async function companionRequest<T = any>(
       headers: method === 'POST' ? { 'Content-Type': 'application/json' } : undefined,
       body: method === 'POST' ? JSON.stringify(body ?? {}) : undefined,
       signal: controller.signal,
-    })
+      // Required by current Chromium for HTTPS pages talking to 127.0.0.1.
+      targetAddressSpace: 'loopback',
+    } as RequestInit & { targetAddressSpace: 'loopback' }
+    const response = await fetch(COMPANION_URL + path, requestOptions)
     const data = await response.json().catch(() => null)
     if (!response.ok && !data?.requires_confirmation) {
       throw new CompanionConnectionError(method + ' ' + path + ' returned HTTP ' + response.status + ': ' + (data?.error || 'Unknown error.'))
@@ -56,7 +80,7 @@ export async function companionRequest<T = any>(
     if (error instanceof DOMException && error.name === 'AbortError') {
       throw new CompanionConnectionError('Minin Desktop Automation did not respond in time.')
     }
-    throw new CompanionConnectionError('Cannot reach Minin Desktop Automation. Start the Minin Windows app and allow local-network access if Windows asks.')
+    throw new CompanionConnectionError('The browser could not reach Minin on 127.0.0.1:8765. Check that Minin Desktop is running and that Loopback network access is allowed for heyminin.vercel.app in Chrome Site settings.')
   } finally {
     window.clearTimeout(timeout)
   }
