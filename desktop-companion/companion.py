@@ -18,12 +18,14 @@ from browser_launcher import (
 )
 from updater import CURRENT_VERSION, check_for_update, install_latest_update
 try:
-    from ui_automation import list_windows, inspect_window, inspect_active_website, activate_browser_tab, perform_action as perform_desktop_action, capture_window, click_window_point, hover_window_point, drag_window_points, save_sticky_note, pause_foreground_audio, resume_foreground_audio, Desktop as UIA_DESKTOP
-except ImportError:
+    from ui_automation import list_windows, inspect_window, inspect_active_website, activate_browser_tab, perform_action as perform_desktop_action, capture_window, click_window_point, hover_window_point, drag_window_points, save_sticky_note, pause_foreground_audio, resume_foreground_audio, Desktop as UIA_DESKTOP, automation_health as ui_automation_health
+except Exception as _uia_import_exc:
     def _ui_missing(*args, **kwargs):
         raise RuntimeError("UI automation module is unavailable. Restart or reinstall the Minin desktop app.")
     list_windows = inspect_window = inspect_active_website = activate_browser_tab = perform_desktop_action = capture_window = click_window_point = hover_window_point = drag_window_points = save_sticky_note = pause_foreground_audio = resume_foreground_audio = _ui_missing
     UIA_DESKTOP = None
+    def ui_automation_health():
+        return {"available": False, "backend": "uia", "error": f"{type(_uia_import_exc).__name__}: {_uia_import_exc}"}
 
 try:
     from browser_engine import (
@@ -324,7 +326,8 @@ class Handler(BaseHTTPRequestHandler):
                 "version": CURRENT_VERSION,
                 "embedded": os.environ.get("VN_EMBEDDED") == "1",
                 "pid": os.getpid(),
-                "desktop_uia_available": UIA_DESKTOP is not None,
+                "desktop_uia_available": bool(ui_automation_health().get("available")),
+                "desktop_uia": ui_automation_health(),
                 "browser_setup": setup,
                 "browser": browser,
             })
@@ -493,6 +496,15 @@ def log_runtime_startup(message):
 
 if __name__ == "__main__":
     try:
+        if "--self-test" in sys.argv:
+            report = {
+                "success": True,
+                "pywinauto": ui_automation_health(),
+                "playwright": browser_health(connect=False),
+            }
+            report["success"] = bool(report["pywinauto"].get("available") and report["playwright"].get("installed"))
+            print(json.dumps(report))
+            raise SystemExit(0 if report["success"] else 2)
         if os.environ.get("VN_EMBEDDED") == "1":
             set_startup_enabled(False)
         else:
