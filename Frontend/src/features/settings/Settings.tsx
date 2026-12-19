@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { apiFetch, getSessionApiUrl, getStoredUser, getToken, readJson, setSession } from '../../services/api'
 import { isSupportedMusicProvider, normalizePreference } from '../../services/preferences'
-import { getCompanionAutomationHealth, getCompanionLoopbackPermissionState, inspectCompanionBrowserPage, setCompanionChromeProfile, setCompanionChromeProfileException, removeCompanionChromeProfileException, type CompanionAutomationHealth } from '../../services/companion'
+import { getCompanionAutomationHealth, getCompanionServiceHealth, getCompanionLoopbackPermissionState, inspectCompanionBrowserPage, setCompanionChromeProfile, setCompanionChromeProfileException, removeCompanionChromeProfileException, type CompanionAutomationHealth } from '../../services/companion'
 
 function Toggle({
   value,
@@ -284,7 +284,7 @@ export default function Settings({ onSignOut }: { onSignOut?: () => void }) {
   const refreshAutomationHealth = async () => {
     const permission = await getCompanionLoopbackPermissionState()
     if (permission === 'denied') {
-      setAutomationStatus('Chrome is blocking Loopback network access. Open Site settings for heyminin.vercel.app, set Loopback network to Allow, then test again.')
+      setAutomationStatus('Chrome is blocking Loopback network access. Open Site settings for heyminin.vercel.app and allow Apps on device / Loopback network, then test again.')
       return
     }
     setAutomationBusy(true)
@@ -292,6 +292,8 @@ export default function Settings({ onSignOut }: { onSignOut?: () => void }) {
       ? 'Requesting browser permission to connect to Minin on this PC…'
       : 'Checking Playwright and Windows UI Automation…')
     try {
+      const service = await getCompanionServiceHealth()
+      if (!service?.success) throw new Error('Minin Desktop is open, but its local automation service is not ready. Restart Minin Desktop and test again.')
       const health = await getCompanionAutomationHealth()
       setAutomationHealth(health)
       setChromeProfileDirectory(health.browser_setup?.preferred_profile_directory || '')
@@ -311,7 +313,9 @@ export default function Settings({ onSignOut }: { onSignOut?: () => void }) {
       )
     } catch (error) {
       setAutomationHealth(null)
-      setAutomationStatus(error instanceof Error ? error.message : 'Minin Desktop Automation is not reachable.')
+      setAutomationStatus(error instanceof Error && error.message.includes('127.0.0.1:8765')
+        ? 'This website needs Minin Desktop running on this same Windows PC. Open Minin Desktop, wait a few seconds, allow Apps on device / Loopback network for heyminin.vercel.app in Chrome, then select Test connection.'
+        : error instanceof Error ? error.message : 'Minin Desktop Automation is not reachable.')
     } finally {
       setAutomationBusy(false)
     }
@@ -417,7 +421,7 @@ export default function Settings({ onSignOut }: { onSignOut?: () => void }) {
       if (permission === 'granted') {
         void refreshAutomationHealth()
       } else if (permission === 'denied') {
-        setAutomationStatus('Chrome is blocking Loopback network access. Open Site settings for heyminin.vercel.app and set Loopback network to Allow.')
+        setAutomationStatus('Chrome is blocking Loopback network access. Open Site settings for heyminin.vercel.app and allow Apps on device / Loopback network.')
       } else {
         setAutomationStatus('Click Test connection to let Chrome ask whether heyminin.vercel.app may connect to Minin on this PC.')
       }
