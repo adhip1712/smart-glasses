@@ -448,18 +448,49 @@ def inspect_active_website(window_id=None):
             return {"success": False, "error": "The selected browser window is no longer available. Refresh /windows."}
     else:
         import ctypes
+        from ctypes import wintypes
         user32 = ctypes.windll.user32
+        available_windows = {int(window.handle): window for window in _windows()}
         foreground = user32.GetForegroundWindow()
         root_handle = int(user32.GetAncestor(foreground, 2) or foreground)
-        w = next((window for window in _windows() if int(window.handle) == root_handle), None)
-        if w is None:
-            return {"success": False, "error": "The active window is not an inspectable browser window."}
+        w = available_windows.get(root_handle)
+
+        # The user triggers inspection from the Minin settings page, so that
+        # page can itself be the foreground window. In that case, inspect the
+        # topmost visible supported browser window instead of failing simply
+        # because Minin currently has focus. EnumWindows returns top-level
+        # windows in z-order (front to back); no window is activated or changed.
+        try:
+            foreground_process = psutil.Process(int(w.element_info.process_id)).name().casefold() if w else ""
+        except Exception:
+            foreground_process = ""
+        if foreground_process not in browser_names:
+            ordered_browser_handles = []
+
+            @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+            def collect_browser_windows(hwnd, _lparam):
+                if not user32.IsWindowVisible(hwnd):
+                    return True
+                process_id = wintypes.DWORD()
+                user32.GetWindowThreadProcessId(hwnd, ctypes.byref(process_id))
+                try:
+                    name = psutil.Process(int(process_id.value)).name().casefold()
+                except Exception:
+                    name = ""
+                if name in browser_names:
+                    ordered_browser_handles.append(int(hwnd))
+                return True
+
+            user32.EnumWindows(collect_browser_windows, 0)
+            w = next((available_windows[handle] for handle in ordered_browser_handles if handle in available_windows), None)
+    if w is None:
+        return {"success": False, "error": "No visible supported browser window was found. Open Chrome, Edge, Firefox, Brave, Opera, or Vivaldi and try again."}
     try:
         process_name = psutil.Process(int(w.element_info.process_id)).name().casefold()
     except Exception:
         process_name = ""
     if process_name not in browser_names:
-        return {"success": False, "error": "Bring the website tab to the foreground in a supported browser, then ask again."}
+        return {"success": False, "error": "No visible supported browser window was found. Open the website in a supported browser and try again."}
 
     controls, visible_text = [], []
     allowed = {"Text", "Button", "Hyperlink", "Link", "TabItem", "MenuItem", "CheckBox", "RadioButton", "ComboBox", "Edit"}
