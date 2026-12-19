@@ -124,6 +124,34 @@ class WebsiteInspectRouteTests(unittest.TestCase):
         hover.assert_called_once_with("123", 0.5, 0.3)
 
 
+    def test_browser_inspect_uses_active_chrome_when_playwright_is_idle(self):
+        expected = {"success": True, "window_id": "123", "title": "Chess.com - Google Chrome", "controls": []}
+        with patch.object(companion, "browser_session_status", return_value={"connected": False}), \
+             patch.object(companion, "inspect_active_website", return_value=expected) as inspect:
+            status, result = self.request("GET", "/browser/inspect")
+        self.assertEqual(status, 200)
+        self.assertEqual(result["automation_mode"], "windows_uia")
+        self.assertEqual(result["window_id"], "123")
+        inspect.assert_called_once_with()
+
+    def test_browser_inspect_uses_playwright_only_for_managed_session(self):
+        expected = {"success": True, "url": "https://example.com", "controls": []}
+        with patch.object(companion, "browser_session_status", return_value={"connected": True}), \
+             patch.object(companion, "inspect_browser_page", return_value=expected) as inspect:
+            status, result = self.request("GET", "/browser/inspect")
+        self.assertEqual(status, 200)
+        self.assertEqual(result["automation_mode"], "playwright")
+        inspect.assert_called_once_with()
+
+    def test_browser_inspect_reports_inactive_non_browser_window_as_conflict(self):
+        expected = {"success": False, "error": "The active window is not an inspectable browser window."}
+        with patch.object(companion, "browser_session_status", return_value={"connected": False}), \
+             patch.object(companion, "inspect_active_website", return_value=expected):
+            status, result = self.request("GET", "/browser/inspect")
+        self.assertEqual(status, 409)
+        self.assertFalse(result["success"])
+
+
 class FakeTab:
     def __init__(self, title):
         self._title = title
