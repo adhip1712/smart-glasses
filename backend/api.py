@@ -1373,6 +1373,7 @@ app.add_middleware(
         "https://visionary-vexus.vercel.app",
         "https://visionary-nexus-theta.vercel.app",
         "https://minin-smart.vercel.app",
+        "https://heyminin.vercel.app",
         "https://localhost",
         "capacitor://localhost",
     ] + [
