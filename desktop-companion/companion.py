@@ -170,7 +170,7 @@ def log_companion_exception():
             stream.write(traceback.format_exc())
     except Exception:
         pass
-ORIGINS = {"https://visionary-vexus.vercel.app", "https://visionary-nexus-theta.vercel.app", "https://minin-smart.vercel.app", "http://localhost:8443", "http://127.0.0.1:8443", "http://localhost:5173", "http://127.0.0.1:5173"}
+ORIGINS = {"https://heyminin.vercel.app", "https://visionary-vexus.vercel.app", "https://visionary-nexus-theta.vercel.app", "https://minin-smart.vercel.app", "http://localhost:8443", "http://127.0.0.1:8443", "http://localhost:5173", "http://127.0.0.1:5173"}
 ORIGINS.update(x.strip() for x in os.environ.get("VN_ALLOWED_ORIGINS", "").split(",") if x.strip())
 TIMERS = {}
 def norm(s): return re.sub(r"[^a-z0-9]+", " ", s.casefold()).strip()
