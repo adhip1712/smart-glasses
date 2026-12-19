@@ -221,8 +221,8 @@ export function getCurrentActivityContext(snapshot?: ActivityContextSnapshot): R
 
   const page: ActivityContextSnapshot = snapshot || (Object.keys(storedContext).length ? storedContext : storedInspection)
   const pageTitle = String(page.page_title || page.title || '')
-  const visibleText = Array.isArray(page.visible_text) ? page.visible_text.map(String).slice(0, 100) : []
-  const controls = Array.isArray(page.controls) ? page.controls.slice(0, 120) : []
+  const visibleText = Array.isArray(page.visible_text) ? page.visible_text.map(String).slice(0, 200) : []
+  const controls = Array.isArray(page.controls) ? page.controls.slice(0, 400) : []
   const evidence = [pageTitle, ...visibleText, ...controls.map(control => String(control?.name || ''))].join(' ')
   const explicitActivityState = /\b(?:in progress|ongoing|underway|time remaining|remaining time|question\s+\d+\s+of\s+\d+|(?:live|timed|proctored)\s+(?:\w+\s+){0,2}(?:assessment|test|exam|competition|contest|match|round|challenge|quiz|task|activity|attempt))\b/i.test(evidence)
   const rules = [
@@ -592,7 +592,7 @@ export async function executeAiWindowsAgent(input: string, readinessOnly = false
 
     const history: Array<{ action: string; summary: string }> = []
     let executed = 0
-    for (let step = 0; step < 7; step++) {
+    for (let step = 0; step < 16; step++) {
       // Refresh the target state before every AI decision.
       if (isWebsite) {
         // Re-select the requested domain inside the exact browser window captured
