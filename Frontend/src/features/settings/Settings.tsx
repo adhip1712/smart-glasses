@@ -667,7 +667,7 @@ export default function Settings({ onSignOut }: { onSignOut?: () => void }) {
 
       <Section title="Minin Desktop Automation">
         <p className="font-mono text-[10px] leading-relaxed text-white/40">
-          Minin runs its automation engine locally inside the Windows desktop app. Playwright controls browser pages. PyWinAuto uses Windows UI Automation for native desktop apps. No separate Companion installer is required.
+          Manage automation from the Minin website. To list Chrome profiles or control browser and Windows apps, this page connects to the Minin automation service running on this PC. A website cannot access local Chrome profiles or native Windows controls by itself.
         </p>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div className="rounded-xl border border-white/10 bg-white/[0.02] p-3">
@@ -685,8 +685,8 @@ export default function Settings({ onSignOut }: { onSignOut?: () => void }) {
             <div className="mt-1 font-mono text-[10px] text-white/35">Native Windows app controls via PyWinAuto</div>
           </div>
         </div>
-        {automationHealth?.browser_setup?.profiles?.length ? (
-          <SettingRow label="Chrome profile" description="Choose the profile you use for the websites Minin should control. Sign in yourself; Minin does not read passwords.">
+        <SettingRow label="Chrome profile" description="Choose the default profile for sites Minin opens. Sign in yourself; Minin does not read passwords.">
+          {automationHealth?.browser_setup?.profiles?.length ? (
             <select
               id="minin-chrome-profile"
               value={chromeProfileDirectory || automationHealth.browser_setup.preferred_profile_directory || ''}
@@ -699,8 +699,10 @@ export default function Settings({ onSignOut }: { onSignOut?: () => void }) {
                 <option key={profile.directory} value={profile.directory}>{profile.name}</option>
               ))}
             </select>
-          </SettingRow>
-        ) : null}
+          ) : (
+            <span className="font-mono text-[10px] text-amber-200/70">Connect this PC to load profiles</span>
+          )}
+        </SettingRow>
         <div className="space-y-3 rounded-xl border border-white/10 bg-white/[0.02] p-3">
             <div className="font-mono text-[10px] uppercase tracking-widest text-white/55">Website profile exceptions</div>
             <p className="font-mono text-[10px] text-white/40">Choose a different Chrome profile for a specific website. Subdomains use the same exception.</p>
@@ -741,7 +743,7 @@ export default function Settings({ onSignOut }: { onSignOut?: () => void }) {
                 </button>
               </div>
             ))}
-            </> : <p className="font-mono text-[10px] text-amber-200/70">No Chrome profiles were detected by Minin. Open Google Chrome and create or select a profile, then test the connection again.</p>}
+            </> : <p className="font-mono text-[10px] text-amber-200/70">{automationHealth ? 'The local automation service is connected, but it did not return any Chrome profiles. Check that Chrome is installed and try Test connection again.' : 'Chrome profiles are unavailable until the Minin automation service on this PC connects. Open Minin on this PC, then select Test connection.'}</p>}
           </div>
         {chromeProfileStatus && <p role="status" className="font-mono text-[10px] text-white/45">{chromeProfileStatus}</p>}
         <div className="flex flex-wrap items-center gap-3">
