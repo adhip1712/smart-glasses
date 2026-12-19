@@ -415,6 +415,11 @@ def inspect_window(window_id):
             if any(word in name.casefold() for word in SENSITIVE_NAMES):
                 name = "[sensitive control]"
             # Do not expose values from edit controls, document contents, or password fields.
+            try:
+                rect = c.rectangle()
+                rectangle = {"left": int(rect.left), "top": int(rect.top), "right": int(rect.right), "bottom": int(rect.bottom)}
+            except Exception:
+                rectangle = {}
             controls.append({
                 "name": name,
                 "control_type": ctype,
@@ -423,10 +428,7 @@ def inspect_window(window_id):
                 "class_name": str(info.class_name or "")[:100],
                 "framework_id": str(info.framework_id or "")[:60],
                 "enabled": bool(c.is_enabled()),
-                "rectangle": {
-                    "left": int(c.rectangle().left), "top": int(c.rectangle().top),
-                    "right": int(c.rectangle().right), "bottom": int(c.rectangle().bottom)
-                }
+                "rectangle": rectangle
             })
         except Exception:
             continue
@@ -507,12 +509,17 @@ def inspect_active_website(window_id=None):
                 if name not in visible_text:
                     visible_text.append(name)
             else:
+                try:
+                    rect = control.rectangle()
+                    rectangle = {"left": int(rect.left), "top": int(rect.top), "right": int(rect.right), "bottom": int(rect.bottom)}
+                except Exception:
+                    rectangle = {}
                 controls.append({
                     "name": name,
                     "control_type": control_type,
                     "automation_id": str(info.automation_id or "")[:100],
                     "enabled": bool(control.is_enabled()),
-                    "rectangle": {"left": int(control.rectangle().left), "top": int(control.rectangle().top), "right": int(control.rectangle().right), "bottom": int(control.rectangle().bottom)},
+                    "rectangle": rectangle,
                 })
         except Exception:
             continue
