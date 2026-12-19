@@ -6,6 +6,7 @@ on:
     paths:
       - "desktop/**"
       - "desktop-companion/**"
+      - "Frontend/**"
       - ".github/workflows/desktop-build.yml"
   workflow_dispatch:
 
