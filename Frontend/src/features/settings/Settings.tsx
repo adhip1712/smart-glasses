@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { apiFetch, getSessionApiUrl, getStoredUser, getToken, readJson, setSession } from '../../services/api'
 import { isSupportedMusicProvider, normalizePreference } from '../../services/preferences'
-import { getCompanionAutomationHealth, inspectCompanionBrowserPage, setCompanionChromeProfile, setCompanionChromeProfileException, removeCompanionChromeProfileException, type CompanionAutomationHealth } from '../../services/companion'
+import { getCompanionAutomationHealth, getCompanionLoopbackPermissionState, inspectCompanionBrowserPage, setCompanionChromeProfile, setCompanionChromeProfileException, removeCompanionChromeProfileException, type CompanionAutomationHealth } from '../../services/companion'
 
 function Toggle({
   value,
@@ -282,8 +282,15 @@ export default function Settings({ onSignOut }: { onSignOut?: () => void }) {
 
 
   const refreshAutomationHealth = async () => {
+    const permission = await getCompanionLoopbackPermissionState()
+    if (permission === 'denied') {
+      setAutomationStatus('Chrome is blocking Loopback network access. Open Site settings for heyminin.vercel.app, set Loopback network to Allow, then test again.')
+      return
+    }
     setAutomationBusy(true)
-    setAutomationStatus('Checking Playwright and Windows UI Automation…')
+    setAutomationStatus(permission === 'prompt'
+      ? 'Requesting browser permission to connect to Minin on this PC…'
+      : 'Checking Playwright and Windows UI Automation…')
     try {
       const health = await getCompanionAutomationHealth()
       setAutomationHealth(health)
@@ -400,7 +407,20 @@ export default function Settings({ onSignOut }: { onSignOut?: () => void }) {
     }
   }
 
-  useEffect(() => { void refreshAutomationHealth() }, [])
+  useEffect(() => {
+    let active = true
+    void getCompanionLoopbackPermissionState().then(permission => {
+      if (!active) return
+      if (permission === 'granted') {
+        void refreshAutomationHealth()
+      } else if (permission === 'denied') {
+        setAutomationStatus('Chrome is blocking Loopback network access. Open Site settings for heyminin.vercel.app and set Loopback network to Allow.')
+      } else {
+        setAutomationStatus('Click Test connection to let Chrome ask whether heyminin.vercel.app may connect to Minin on this PC.')
+      }
+    })
+    return () => { active = false }
+  }, [])
 
   // Load preferences from the backend database first; browser storage is the offline fallback.
   useEffect(() => {
