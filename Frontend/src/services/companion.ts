@@ -1,5 +1,7 @@
 const COMPANION_URL = 'http://127.0.0.1:8765'
 
+export type CompanionServiceHealth = { success: boolean; name?: string; version?: string; embedded?: boolean; pid?: number }
+
 export type CompanionAutomationHealth = {
   success: boolean
   name?: string
@@ -84,6 +86,10 @@ export async function companionRequest<T = any>(
   } finally {
     window.clearTimeout(timeout)
   }
+}
+
+export async function getCompanionServiceHealth(): Promise<CompanionServiceHealth> {
+  return companionRequest<CompanionServiceHealth>('/health')
 }
 
 export async function getCompanionAutomationHealth(): Promise<CompanionAutomationHealth> {
