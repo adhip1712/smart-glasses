@@ -5,6 +5,7 @@ export type CompanionAutomationHealth = {
   name?: string
   version?: string
   desktop_uia_available?: boolean
+  desktop_uia?: { available?: boolean; backend?: string; visible_windows?: number; error?: string }
   browser_setup?: {
     success?: boolean
     connected?: boolean
