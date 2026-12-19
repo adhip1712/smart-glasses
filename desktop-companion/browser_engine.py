@@ -125,10 +125,43 @@ def _target(value: object) -> str:
 
 
 def _locator(page, by: str, target: str, role: str | None = None):
-    mode = str(by or "text").casefold()
+    """Resolve a target live; the inspection inventory is never a prerequisite."""
+    mode = str(by or "auto").casefold()
+    if mode == "auto":
+        if role:
+            return _locator(page, "role", target, role)
+        candidates = [
+            page.get_by_role("button", name=target, exact=True),
+            page.get_by_role("link", name=target, exact=True),
+            page.get_by_role("menuitem", name=target, exact=True),
+            page.get_by_role("tab", name=target, exact=True),
+            page.get_by_role("checkbox", name=target, exact=True),
+            page.get_by_role("radio", name=target, exact=True),
+            page.get_by_role("option", name=target, exact=True),
+            page.get_by_role("combobox", name=target, exact=True),
+            page.get_by_label(target, exact=True),
+            page.get_by_placeholder(target, exact=True),
+            page.get_by_title(target, exact=True),
+            page.locator("[aria-label]").filter(has=page.locator("[aria-label]").get_by_text(target, exact=True)),
+            page.get_by_text(target, exact=True),
+        ]
+        for candidate in candidates:
+            try:
+                if _visible_count(candidate) == 1:
+                    return candidate
+                if _visible_count(candidate) > 1:
+                    raise BrowserAutomationError(
+                        "That target matches multiple visible elements. Give Minin a more specific label or role."
+                    )
+            except BrowserAutomationError:
+                raise
+            except Exception:
+                continue
+        raise BrowserAutomationError("No visible element matched that target. Minin searched the live page, not just its inspection list.")
     if mode == "role":
         allowed = {"button", "link", "textbox", "checkbox", "radio", "tab",
-                   "menuitem", "option", "combobox", "heading"}
+                   "menuitem", "option", "combobox", "heading", "switch",
+                   "slider", "spinbutton", "listitem", "treeitem"}
         role_name = str(role or "").casefold()
         if role_name not in allowed:
             raise ValueError("Unsupported browser role.")
@@ -141,13 +174,31 @@ def _locator(page, by: str, target: str, role: str | None = None):
         return page.get_by_placeholder(target, exact=True)
     if mode == "alt":
         return page.get_by_alt_text(target, exact=True)
+    if mode == "title":
+        return page.get_by_title(target, exact=True)
     if mode == "testid":
         return page.get_by_test_id(target)
+    if mode == "aria":
+        return page.locator("[aria-label]").filter(has_text=target)
+    if mode == "id":
+        return page.locator("#" + target)
     if mode == "css":
         if len(target) > 200:
             raise ValueError("CSS selectors must be 200 characters or fewer.")
         return page.locator(target)
-    raise ValueError("Use one of: role, text, label, placeholder, alt, testid, css.")
+    raise ValueError("Use auto, role, text, label, placeholder, alt, title, aria, id, testid, or css.")
+
+
+def _visible_count(locator):
+    count = locator.count()
+    visible = 0
+    for index in range(min(count, 50)):
+        try:
+            if locator.nth(index).is_visible():
+                visible += 1
+        except Exception:
+            continue
+    return visible
 
 
 def _unique_visible(locator):
@@ -212,7 +263,7 @@ def inspect_browser_page(expected_page_title: str | None = None) -> dict:
                         s.visibility !== 'hidden' && s.display !== 'none' && Number(s.opacity || 1) > 0;
                     if (!visible || seen.has(el)) return false;
                     seen.add(el); return true;
-                }).slice(0, 250).map(el => {
+                }).map(el => {
                     const tag = el.tagName.toLowerCase();
                     const type = (el.getAttribute('type') || '').toLowerCase();
                     const label = el.getAttribute('aria-label') || el.getAttribute('placeholder') ||
@@ -236,8 +287,8 @@ def inspect_browser_page(expected_page_title: str | None = None) -> dict:
         )
         return {
             "success": True, "url": page.url, "title": page.title(),
-            "controls": controls, "count": len(controls), "inventory_limit": 250,
-            "message": "Live DOM inventory of visible interactive elements; use targeted lookup when an element is not in this list."
+            "controls": controls, "count": len(controls),
+            "message": "Live visible-element inventory. Targeted actions search the current page independently and are not limited to this inventory."
         }
 
 
@@ -303,7 +354,7 @@ def navigate_browser(url: str) -> dict:
 
 def click_browser_element(
     target: str,
-    by: str = "text",
+    by: str = "auto",
     role: str | None = None,
     expected_url: str | None = None,
     expected_text: str | None = None,
