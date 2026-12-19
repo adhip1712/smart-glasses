@@ -5,6 +5,7 @@ import unittest
 from http.server import ThreadingHTTPServer
 from types import SimpleNamespace
 from urllib.request import Request, urlopen
+from urllib.error import HTTPError
 from unittest.mock import patch
 
 import companion
@@ -88,8 +89,13 @@ class WebsiteInspectRouteTests(unittest.TestCase):
             headers={"Origin": self.origin, "Content-Type": "application/json"},
             method=method,
         )
-        with urlopen(request, timeout=3) as response:
-            return response.status, json.loads(response.read().decode("utf-8"))
+        try:
+            with urlopen(request, timeout=3) as response:
+                return response.status, json.loads(response.read().decode("utf-8"))
+        except HTTPError as response:
+            # urllib raises for expected non-2xx API responses (409, 503, etc.).
+            # The route contract tests need to inspect both status and JSON body.
+            return response.code, json.loads(response.read().decode("utf-8"))
 
     def test_post_website_inspect_accepts_exact_window_id(self):
         expected = {"success": True, "window_id": "123", "title": "Chess.com", "visible_text": [], "controls": []}
