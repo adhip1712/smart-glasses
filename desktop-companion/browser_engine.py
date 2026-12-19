@@ -130,25 +130,27 @@ def _locator(page, by: str, target: str, role: str | None = None):
     if mode == "auto":
         if role:
             return _locator(page, "role", target, role)
-        candidates = [
-            page.get_by_role("button", name=target, exact=True),
-            page.get_by_role("link", name=target, exact=True),
-            page.get_by_role("menuitem", name=target, exact=True),
-            page.get_by_role("tab", name=target, exact=True),
-            page.get_by_role("checkbox", name=target, exact=True),
-            page.get_by_role("radio", name=target, exact=True),
-            page.get_by_role("option", name=target, exact=True),
-            page.get_by_role("combobox", name=target, exact=True),
-            page.get_by_label(target, exact=True),
-            page.get_by_placeholder(target, exact=True),
-            page.get_by_title(target, exact=True),
-            page.get_by_text(target, exact=True),
+        candidate_builders = [
+            lambda: page.get_by_role("button", name=target, exact=True),
+            lambda: page.get_by_role("link", name=target, exact=True),
+            lambda: page.get_by_role("menuitem", name=target, exact=True),
+            lambda: page.get_by_role("tab", name=target, exact=True),
+            lambda: page.get_by_role("checkbox", name=target, exact=True),
+            lambda: page.get_by_role("radio", name=target, exact=True),
+            lambda: page.get_by_role("option", name=target, exact=True),
+            lambda: page.get_by_role("combobox", name=target, exact=True),
+            lambda: page.get_by_label(target, exact=True),
+            lambda: page.get_by_placeholder(target, exact=True),
+            lambda: page.get_by_title(target, exact=True),
+            lambda: page.get_by_text(target, exact=True),
         ]
-        for candidate in candidates:
+        for build_candidate in candidate_builders:
             try:
-                if _visible_count(candidate) == 1:
+                candidate = build_candidate()
+                visible = _visible_count(candidate)
+                if visible == 1:
                     return candidate
-                if _visible_count(candidate) > 1:
+                if visible > 1:
                     raise BrowserAutomationError(
                         "That target matches multiple visible elements. Give Minin a more specific label or role."
                     )
@@ -191,7 +193,7 @@ def _locator(page, by: str, target: str, role: str | None = None):
 def _visible_count(locator):
     count = locator.count()
     visible = 0
-    for index in range(min(count, 50)):
+    for index in range(count):
         try:
             if locator.nth(index).is_visible():
                 visible += 1
