@@ -430,8 +430,6 @@ def inspect_window(window_id):
             })
         except Exception:
             continue
-        if len(controls) >= 250:
-            break
     return {"success": True, "window_id": str(w.handle), "title": w.window_text()[:180], "controls": controls}
 
 def inspect_active_website(window_id=None):
@@ -518,15 +516,13 @@ def inspect_active_website(window_id=None):
                 })
         except Exception:
             continue
-        if len(controls) >= 250 and len(visible_text) >= 150:
-            break
     return {
         "success": True,
         "window_id": str(w.handle),
         "title": w.window_text()[:180],
         "process_name": process_name,
         "visible_text": visible_text[:150],
-        "controls": controls[:250],
+        "controls": controls,
         "count": len(controls),
     }
 
