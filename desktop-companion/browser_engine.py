@@ -198,37 +198,46 @@ def browser_health(connect: bool = True) -> dict:
 
 
 def inspect_browser_page(expected_page_title: str | None = None) -> dict:
+    """Return a broad, live inventory of visible interactive DOM elements."""
     with _connected_page(expected_page_title) as (page, _browser):
         controls = page.locator(
-            "button, a, input, textarea, select, [role='button'], "
-            "[role='link'], [role='textbox'], [contenteditable='true']"
+            "button, a, input, textarea, select, summary, [role], [onclick], "
+            "[tabindex]:not([tabindex='-1']), [contenteditable='true'], [data-testid]"
         ).evaluate_all(
-            """els => els.filter(el => {
-                const r = el.getBoundingClientRect();
-                const s = getComputedStyle(el);
-                return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none';
-            }).slice(0, 80).map(el => {
-                const tag = el.tagName.toLowerCase();
-                const type = (el.getAttribute('type') || '').toLowerCase();
-                const label = el.getAttribute('aria-label') || el.getAttribute('placeholder') ||
-                    el.getAttribute('title') || '';
-                const text = (el.innerText || el.textContent || '').trim().replace(/\\s+/g, ' ').slice(0, 120);
-                return {
-                    tag, role: el.getAttribute('role') || '',
-                    type: type === 'password' ? 'password' : type,
-                    label: label.slice(0, 120), text: text.slice(0, 120),
-                    href: tag === 'a' ? (el.href || '').slice(0, 300) : ''
-                };
-            }).filter(item => item.type !== 'password' &&
-                !/(password|passcode|otp|security code|credit.?card|card.?number|cvv|cvc|secret|token)/i.test(item.label));
-            """
+            """els => {
+                const seen = new Set();
+                return els.filter(el => {
+                    const r = el.getBoundingClientRect(), s = getComputedStyle(el);
+                    const visible = r.width > 0 && r.height > 0 &&
+                        s.visibility !== 'hidden' && s.display !== 'none' && Number(s.opacity || 1) > 0;
+                    if (!visible || seen.has(el)) return false;
+                    seen.add(el); return true;
+                }).slice(0, 250).map(el => {
+                    const tag = el.tagName.toLowerCase();
+                    const type = (el.getAttribute('type') || '').toLowerCase();
+                    const label = el.getAttribute('aria-label') || el.getAttribute('placeholder') ||
+                        el.getAttribute('title') || el.getAttribute('name') || '';
+                    const text = (el.innerText || el.textContent || '').trim().replace(/\\s+/g, ' ').slice(0, 120);
+                    const r = el.getBoundingClientRect();
+                    return {
+                        tag, role: el.getAttribute('role') || '',
+                        type: type === 'password' ? 'password' : type,
+                        label: label.slice(0, 120), text,
+                        href: tag === 'a' ? (el.href || '').slice(0, 300) : '',
+                        testid: (el.getAttribute('data-testid') || '').slice(0, 100),
+                        automation_id: (el.id || '').slice(0, 100),
+                        enabled: !el.disabled && el.getAttribute('aria-disabled') !== 'true',
+                        rectangle: {left: Math.round(r.left), top: Math.round(r.top),
+                            right: Math.round(r.right), bottom: Math.round(r.bottom)}
+                    };
+                }).filter(item => item.type !== 'password' &&
+                    !/(password|passcode|otp|security code|credit.?card|card.?number|cvv|cvc|secret|token)/i.test(item.label));
+            }"""
         )
         return {
-            "success": True,
-            "url": page.url,
-            "title": page.title(),
-            "controls": controls,
-            "count": len(controls),
+            "success": True, "url": page.url, "title": page.title(),
+            "controls": controls, "count": len(controls), "inventory_limit": 250,
+            "message": "Live DOM inventory of visible interactive elements; use targeted lookup when an element is not in this list."
         }
 
 
@@ -250,6 +259,29 @@ def press_browser_key(key: str, expected_page_title: str | None = None) -> dict:
             "action": "press_key",
             "key": value,
             "message": "The key was sent to the selected page; inspect the page to verify its effect.",
+        }
+
+
+
+def scroll_browser_page(direction: str, amount: int = 640, expected_page_title: str | None = None) -> dict:
+    """Scroll the selected page and verify that its scroll position changed."""
+    value = str(direction or "").casefold()
+    if value not in {"up", "down"}:
+        raise ValueError("Scroll direction must be up or down.")
+    try:
+        distance = max(100, min(int(amount), 2000))
+    except (TypeError, ValueError):
+        raise ValueError("Scroll amount must be a number between 100 and 2000.")
+    with _connected_page(expected_page_title) as (page, _browser):
+        before = page.evaluate("() => ({x: window.scrollX, y: window.scrollY})")
+        page.mouse.wheel(0, -distance if value == "up" else distance)
+        page.wait_for_timeout(180)
+        after = page.evaluate("() => ({x: window.scrollX, y: window.scrollY})")
+        changed = before != after
+        return {
+            "success": True, "action_performed": True, "verified": changed,
+            "direction": value, "before": before, "after": after,
+            "message": "Page scroll position changed." if changed else "Scroll was sent; the page may already be at its scroll boundary."
         }
 
 
