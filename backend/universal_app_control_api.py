@@ -30,7 +30,7 @@ def _read_integrity_screen_text(image_url: str) -> tuple[str | None, str | None]
         return None, "The screenshot could not be inspected because the vision AI service is not configured."
     try:
         completion = groq.chat.completions.create(
-            model="meta-llama/llama-4-scout-17b-16e-instruct",
+            model="qwen/qwen3.8-27b",
             messages=[{"role": "user", "content": [
                 {
                     "type": "text",
@@ -408,7 +408,7 @@ async def desktop_agent_plan(payload: dict):
     )
     try:
         completion = groq.chat.completions.create(
-            model="meta-llama/llama-4-scout-17b-16e-instruct",
+            model="qwen/qwen3.8-27b",
             messages=[{"role": "user", "content": [
                 {"type": "text", "text": instruction},
                 {"type": "image_url", "image_url": {"url": image_url}},
@@ -555,7 +555,7 @@ async def desktop_website_visual_match(payload: dict):
         )
     try:
         completion = groq.chat.completions.create(
-            model="meta-llama/llama-4-scout-17b-16e-instruct",
+            model="qwen/qwen3.8-27b",
             messages=[{"role": "user", "content": [
                 {"type": "text", "text": instruction},
                 {"type": "image_url", "image_url": {"url": image_url}},
