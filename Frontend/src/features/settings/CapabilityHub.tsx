@@ -118,7 +118,6 @@ export default function CapabilityHub() {
     const definition = { id: adapterKey.trim().toLowerCase(), name: adapterName.trim(), method: 'GET',
       base_url: adapterBaseUrl.trim(), allowed_hosts: [host], path: adapterPath.trim() || '/', params: {}, response_format: 'json' }
     try {
-      const localSave = companionRequest<{ success: boolean }>('/capabilities/adapters', 'POST', definition).then(() => true).catch(() => false)
       const response = await apiFetch('/api/capabilities/registry/' + target.id + '/adapter', {
         method: 'POST', body: JSON.stringify({ adapter_key: definition.id, name: definition.name,
           base_url: definition.base_url, allowed_hosts: definition.allowed_hosts, path: definition.path,
@@ -126,7 +125,7 @@ export default function CapabilityHub() {
       })
       const data = await readJson<{ adapter?: SavedAdapter; detail?: string }>(response)
       if (!response.ok || !data?.adapter) throw new Error(data?.detail || 'Could not save adapter.')
-      const localSynced = await localSave
+      const localSynced = await companionRequest<{ success: boolean }>('/capabilities/adapters', 'POST', definition).then(() => true).catch(() => false)
       setStatus(localSynced ? 'Adapter saved and synced to Minin Desktop. Test it explicitly before relying on it.' : 'Adapter saved to your account. Check Minin Desktop and sync it again for local testing.')
       await loadEcosystem()
     } catch (error) { setStatus(error instanceof Error ? error.message : 'Could not configure adapter.') }
