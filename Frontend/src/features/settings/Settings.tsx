@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import CapabilityHub from './CapabilityHub'
 import { apiFetch, getSessionApiUrl, getStoredUser, getToken, readJson, setSession } from '../../services/api'
 import { isSupportedMusicProvider, normalizePreference } from '../../services/preferences'
 import { getCompanionAutomationHealth, getCompanionServiceHealth, getCompanionLoopbackPermissionState, inspectCompanionBrowserPage, setCompanionChromeProfile, setCompanionChromeProfileException, removeCompanionChromeProfileException, type CompanionAutomationHealth } from '../../services/companion'
@@ -691,6 +692,8 @@ export default function Settings({ onSignOut }: { onSignOut?: () => void }) {
           <p className="font-mono text-[10px] text-white/40">YouTube and YT always open the YouTube website. The built-in player is not used.</p>
         )}
       </Section>
+
+      <CapabilityHub />
 
       <Section title="Minin Desktop Automation">
         <p className="font-mono text-[10px] leading-relaxed text-white/40">
