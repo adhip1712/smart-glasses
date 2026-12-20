@@ -42,6 +42,7 @@ export default function CapabilityHub() {
   const [adapterName, setAdapterName] = useState('')
   const [adapterBaseUrl, setAdapterBaseUrl] = useState('')
   const [adapterPath, setAdapterPath] = useState('/')
+  const [openApiUrl, setOpenApiUrl] = useState('')
   const [monitoringCounts, setMonitoringCounts] = useState<Record<string, number>>({})
 
   const loadRegistry = async () => {
@@ -95,6 +96,15 @@ export default function CapabilityHub() {
       setStatus(data?.note || 'Queued for local review. No code has been executed.')
       await loadEcosystem()
     } catch (error) { setStatus(error instanceof Error ? error.message : 'Could not queue local review.') }
+  }
+
+  const importOpenApi = async () => {
+    if (!openApiUrl.trim().startsWith('https://')) { setStatus('Enter an HTTPS OpenAPI JSON document URL.'); return }
+    try {
+      const data = await companionRequest<{ generated?: number; skipped?: number; note?: string }>('/capabilities/openapi/import', 'POST', { spec_url: openApiUrl.trim() }, 20000)
+      setStatus((data.generated || 0) + ' GET-only adapters generated; ' + (data.skipped || 0) + ' operations skipped. Each adapter needs an explicit test.')
+      await checkLocalRuntime()
+    } catch (error) { setStatus(error instanceof Error ? error.message : 'OpenAPI import failed.') }
   }
 
   const configureAdapter = async () => {
@@ -312,6 +322,14 @@ export default function CapabilityHub() {
         </div>)}
       </div>
 
+      <div className="space-y-2 rounded-lg border border-white/10 p-3">
+        <div className="font-mono text-[10px] uppercase tracking-widest text-white/40">Automatic OpenAPI adapter builder</div>
+        <p className="font-mono text-[9px] text-white/35">Import a public HTTPS OpenAPI JSON document. Minin generates declarative GET operations only; authenticated or write operations are skipped.</p>
+        <div className="flex flex-col sm:flex-row gap-2">
+          <input value={openApiUrl} onChange={event => setOpenApiUrl(event.target.value)} placeholder="https://api.example.com/openapi.json" className="min-w-0 flex-1 rounded-lg border border-white/15 bg-black/25 px-3 py-2 font-mono text-xs text-white" />
+          <button type="button" onClick={() => void importOpenApi()} className="rounded-lg border border-emerald-300/25 px-3 py-2 font-mono text-[10px] text-emerald-100">Generate adapters</button>
+        </div>
+      </div>
       <div className="space-y-3 rounded-lg border border-white/10 p-3">
         <div className="font-mono text-[10px] uppercase tracking-widest text-white/40">Declarative API adapters · GET only</div>
         <p className="font-mono text-[9px] text-white/35">Public HTTPS read-only endpoints only. Private-network targets, redirects, write methods and arbitrary code are blocked.</p>
