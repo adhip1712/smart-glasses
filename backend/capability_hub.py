@@ -31,6 +31,12 @@ SOURCES = [
     {"id": "huggingface", "name": "Hugging Face", "kind": "models", "mode": "live_search", "url": "https://huggingface.co/models", "description": "Open and hosted machine-learning models."},
     {"id": "mcp", "name": "MCP Registry", "kind": "servers", "mode": "live_search", "url": "https://registry.modelcontextprotocol.io", "description": "Model Context Protocol servers and tools."},
     {"id": "docker", "name": "Docker Hub", "kind": "containers", "mode": "live_search", "url": "https://hub.docker.com", "description": "Packaged tools and services."},
+    {"id": "gitlab", "name": "GitLab", "kind": "repositories", "mode": "live_search", "url": "https://gitlab.com", "description": "Open-source repositories and projects."},
+    {"id": "nuget", "name": "NuGet", "kind": "dotnet_packages", "mode": "live_search", "url": "https://www.nuget.org", "description": ".NET libraries and packages."},
+    {"id": "crates", "name": "crates.io", "kind": "rust_packages", "mode": "live_search", "url": "https://crates.io", "description": "Rust crates and libraries."},
+    {"id": "maven", "name": "Maven Central", "kind": "java_packages", "mode": "live_search", "url": "https://central.sonatype.com", "description": "Java and JVM libraries."},
+    {"id": "rubygems", "name": "RubyGems", "kind": "ruby_packages", "mode": "live_search", "url": "https://rubygems.org", "description": "Ruby libraries and packages."},
+    {"id": "openvsx", "name": "Open VSX", "kind": "extensions", "mode": "live_search", "url": "https://open-vsx.org", "description": "Editor extensions and developer tools."},
     {"id": "apis_io", "name": "APIs.io", "kind": "api_catalogue", "mode": "live_search", "url": "https://apis.io", "description": "API discovery catalogue; open its directory to inspect listings."},
     {"id": "postman", "name": "Postman API Network", "kind": "api_catalogue", "mode": "live_search", "url": "https://www.postman.com/explore", "description": "Public API collections; publisher and credential requirements must be checked."},
     {"id": "pypi", "name": "PyPI", "kind": "python_packages", "mode": "catalogue_link", "url": "https://pypi.org", "description": "Python packages. Search results are linked to the official package index."},
@@ -194,6 +200,76 @@ async def _search_postman(client: httpx.AsyncClient, q: str):
             owner=item.get("owner") or item.get("publisher"), visibility=item.get("visibility") or "public"))
     return results[:10]
 
+async def _search_gitlab(client: httpx.AsyncClient, q: str):
+    response = await client.get("https://gitlab.com/api/v4/projects",
+                                params={"search": q, "simple": "true", "per_page": 10})
+    response.raise_for_status()
+    return [_normalize("gitlab", str(x.get("id")), x.get("path_with_namespace") or x.get("name"),
+        x.get("web_url") or "https://gitlab.com", x.get("description") or "", "repository",
+        stars=x.get("star_count", 0), language=None, last_activity=x.get("last_activity_at"))
+        for x in response.json() if x.get("id")]
+
+async def _search_nuget(client: httpx.AsyncClient, q: str):
+    response = await client.get("https://azuresearch-usnc.nuget.org/query",
+                                params={"q": q, "take": 10, "prerelease": "false"})
+    response.raise_for_status()
+    return [_normalize("nuget", x.get("id", ""), x.get("id", ""),
+        x.get("projectUrl") or "https://www.nuget.org", x.get("description") or "", "package",
+        version=x.get("version"), downloads=x.get("totalDownloads", 0))
+        for x in response.json().get("data", []) if x.get("id")]
+
+async def _search_crates(client: httpx.AsyncClient, q: str):
+    response = await client.get("https://crates.io/api/v1/crates",
+                                params={"q": q, "per_page": 10},
+                                headers={"User-Agent": "MininCapabilityHub/1.0 (capability discovery)"})
+    response.raise_for_status()
+    return [_normalize("crates", x.get("id", ""), x.get("name", ""),
+        "https://crates.io/crates/" + str(x.get("id", "")), x.get("description") or "", "package",
+        version=x.get("newest_version"), downloads=x.get("downloads", 0), recent_downloads=x.get("recent_downloads", 0))
+        for x in response.json().get("crates", []) if x.get("id")]
+
+async def _search_maven(client: httpx.AsyncClient, q: str):
+    response = await client.get("https://search.maven.org/solrsearch/select",
+                                params={"q": q, "rows": 10, "wt": "json", "sort": "score desc"})
+    response.raise_for_status()
+    docs = response.json().get("response", {}).get("docs", [])
+    results = []
+    for x in docs:
+        group, artifact = x.get("g", ""), x.get("a", "")
+        if not artifact:
+            continue
+        package_id = group + ":" + artifact
+        results.append(_normalize("maven", package_id, package_id,
+            "https://central.sonatype.com/artifact/" + package_id,
+            "Maven Central package", "package", version=x.get("latestVersion"), versions=x.get("versionCount")))
+    return results
+
+async def _search_rubygems(client: httpx.AsyncClient, q: str):
+    response = await client.get("https://rubygems.org/api/v1/search.json", params={"query": q})
+    response.raise_for_status()
+    return [_normalize("rubygems", x.get("name", ""), x.get("name", ""),
+        "https://rubygems.org/gems/" + str(x.get("name", "")), x.get("info") or "", "package",
+        version=x.get("version"), downloads=x.get("downloads", 0))
+        for x in response.json()[:10] if x.get("name")]
+
+async def _search_openvsx(client: httpx.AsyncClient, q: str):
+    response = await client.get("https://open-vsx.org/api/-/search",
+                                params={"query": q, "size": 10})
+    response.raise_for_status()
+    payload = response.json()
+    items = payload.get("extensions", []) if isinstance(payload, dict) else []
+    results = []
+    for x in items:
+        namespace = x.get("namespace") or ""
+        name = x.get("name") or ""
+        if not name:
+            continue
+        ext_id = namespace + "." + name
+        results.append(_normalize("openvsx", ext_id, ext_id,
+            "https://open-vsx.org/extension/" + namespace + "/" + name,
+            x.get("description") or "", "extension", version=x.get("version")))
+    return results
+
 async def _search_github(client: httpx.AsyncClient, q: str):
     response = await client.get("https://api.github.com/search/repositories",
         params={"q": q + " archived:false", "sort": "stars", "order": "desc", "per_page": 10},
@@ -272,10 +348,12 @@ async def search_capabilities(request: Request, q: str = Query(min_length=2, max
     unknown = selected - set(SOURCES_BY_ID)
     if unknown:
         raise HTTPException(status_code=422, detail="Unknown sources: " + ", ".join(sorted(unknown)))
-    live = selected & {"github", "npm", "huggingface", "mcp", "docker", "apis_io", "postman"}
+    live = selected & {"github", "npm", "huggingface", "mcp", "docker", "apis_io", "postman", "gitlab", "nuget", "crates", "maven", "rubygems", "openvsx"}
     handlers = {"github": _search_github, "npm": _search_npm, "huggingface": _search_huggingface,
                 "mcp": _search_mcp, "docker": _search_docker,
-                "apis_io": _search_apis_io, "postman": _search_postman}
+                "apis_io": _search_apis_io, "postman": _search_postman,
+                "gitlab": _search_gitlab, "nuget": _search_nuget, "crates": _search_crates,
+                "maven": _search_maven, "rubygems": _search_rubygems, "openvsx": _search_openvsx}
     results: list[dict[str, Any]] = _search_local_tools(query) if "local_tools" in selected else []
     errors: dict[str, str] = {}
     async with httpx.AsyncClient(timeout=httpx.Timeout(9.0, connect=4.0),
@@ -295,7 +373,7 @@ async def search_capabilities(request: Request, q: str = Query(min_length=2, max
         "pypi": "https://pypi.org/search/?q=" + quote(query),
         "openvsx": "https://open-vsx.org/?query=" + quote(query),
     }
-    for source in selected & {"pypi", "openvsx"}:
+    for source in selected & {"pypi"}:
         meta = SOURCES_BY_ID[source]
         search_url = catalogue_search_urls[source]
         results.append(_normalize(source, query, f"Search {meta['name']} for {query}",
