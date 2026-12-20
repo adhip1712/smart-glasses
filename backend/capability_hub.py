@@ -344,6 +344,8 @@ async def search_capabilities(request: Request, q: str = Query(min_length=2, max
     query = re.sub(r"\s+", " ", q).strip()
     if not query:
         raise HTTPException(status_code=422, detail="Enter a capability to search for.")
+    if re.search(r"\b(?:firearms?|ammunition|weapons?|knives|self[- ]defen[cs]e|explosives?|poisons?|dangerous drugs|narcotics|cannabis|casino|gambling|sports betting|prediction markets|aimbots?|cheats?|anti[- ]cheat bypass)\b", query, re.IGNORECASE):
+        raise HTTPException(status_code=403, detail="This category is not available in Minin capability discovery.")
     selected = set(SOURCES_BY_ID) if sources == "all" else {x.strip() for x in sources.split(",") if x.strip()}
     unknown = selected - set(SOURCES_BY_ID)
     if unknown:
