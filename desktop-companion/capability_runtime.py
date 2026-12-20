@@ -244,3 +244,93 @@ def run_adapter(adapter_id: str, confirmed: bool) -> dict[str, Any]:
                 "error": "The API returned an HTTP error."}
     except urllib.error.URLError as exc:
         raise CapabilityRuntimeError("The API request failed to connect.") from exc
+
+
+def import_openapi(spec_url: str) -> dict[str, Any]:
+    """Generate GET-only declarative adapters from a public OpenAPI JSON document."""
+    host, _ = _public_https_host(spec_url)
+    parsed_spec = urllib.parse.urlsplit(spec_url)
+    request = urllib.request.Request(
+        spec_url,
+        headers={"Accept": "application/json", "User-Agent": "Minin-OpenAPI-Importer/1.0"},
+        method="GET",
+    )
+    opener = urllib.request.build_opener(_NoRedirect())
+    try:
+        with opener.open(request, timeout=8) as response:
+            final = urllib.parse.urlsplit(response.geturl())
+            if final.scheme != "https" or final.hostname != host:
+                raise CapabilityRuntimeError("OpenAPI document redirected outside its source host.")
+            raw = response.read(MAX_RESPONSE_BYTES + 1)
+            if len(raw) > MAX_RESPONSE_BYTES:
+                raise CapabilityRuntimeError("OpenAPI document exceeded the 1 MB limit.")
+            document = json.loads(raw.decode("utf-8"))
+    except (urllib.error.URLError, urllib.error.HTTPError, UnicodeDecodeError, ValueError) as exc:
+        raise CapabilityRuntimeError("Could not read a valid OpenAPI JSON document.") from exc
+    if not isinstance(document, dict) or not isinstance(document.get("paths"), dict):
+        raise CapabilityRuntimeError("The document does not contain an OpenAPI paths object.")
+    global_security = document.get("security") or []
+    servers = document.get("servers") or []
+    server_url = servers[0].get("url") if servers and isinstance(servers[0], dict) else None
+    if server_url:
+        server = urllib.parse.urlsplit(server_url)
+        if server.scheme != "https" or server.hostname != host or server.username or server.password:
+            raise CapabilityRuntimeError("OpenAPI server must use HTTPS on the same host as the specification.")
+        base_url = server_url.rstrip("/")
+    else:
+        base_url = urllib.parse.urlunsplit(("https", host, "", "", ""))
+    generated = []
+    skipped = 0
+    for path, methods in list(document["paths"].items())[:100]:
+        if not isinstance(methods, dict) or not isinstance(path, str) or "{" in path or "}" in path:
+            skipped += 1
+            continue
+        operation = methods.get("get")
+        if not isinstance(operation, dict) or operation.get("security", global_security):
+            skipped += 1
+            continue
+        params = {}
+        valid = True
+        for parameter in operation.get("parameters") or []:
+            if not isinstance(parameter, dict) or parameter.get("in") != "query":
+                continue
+            name = str(parameter.get("name") or "")
+            schema = parameter.get("schema") or {}
+            if parameter.get("required") and "default" not in schema:
+                valid = False
+                break
+            if "default" in schema and name:
+                params[name] = str(schema["default"])
+        if not valid:
+            skipped += 1
+            continue
+        operation_id = str(operation.get("operationId") or path.strip("/").replace("/", "-") or "root")
+        safe_id = "".join(ch.lower() if ch.isalnum() else "-" for ch in operation_id).strip("-")[:70]
+        if not safe_id:
+            safe_id = "openapi-operation"
+        adapter = {
+            "id": "openapi-" + safe_id,
+            "name": str(operation.get("summary") or operation_id)[:100],
+            "method": "GET",
+            "base_url": base_url,
+            "allowed_hosts": [host],
+            "path": path,
+            "params": params,
+            "response_format": "json",
+        }
+        try:
+            generated.append(validate_adapter(adapter))
+        except CapabilityRuntimeError:
+            skipped += 1
+    if not generated:
+        raise CapabilityRuntimeError("No safe, public GET operations could be generated from this specification.")
+    current = _read_json(ADAPTERS_FILE, [])
+    if not isinstance(current, list):
+        current = []
+    by_id = {item.get("id"): item for item in current if isinstance(item, dict)}
+    for adapter in generated:
+        by_id[adapter["id"]] = adapter
+    _atomic_json(ADAPTERS_FILE, list(by_id.values())[-100:])
+    return {"success": True, "generated": len(generated), "skipped": skipped,
+            "adapters": generated, "executed": False,
+            "note": "GET-only adapter definitions generated. Each operation still requires an explicit test."}
