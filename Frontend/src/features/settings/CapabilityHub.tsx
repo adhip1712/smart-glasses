@@ -13,6 +13,7 @@ type Candidate = {
   metadata?: Record<string, unknown>
 }
 type SavedCapability = Candidate & { id: number; status: string }
+type SavedAdapter = { id: number; capability_id: number; adapter_key: string; name: string; definition: Record<string, unknown>; version: number; status: string; health_status: string; rollback_available: boolean }
 
 const sourceNames: Record<string, string> = {
   github: 'GitHub', local_tools: 'Local Tools', npm: 'npm', huggingface: 'Hugging Face', mcp: 'MCP Registry',
@@ -35,6 +36,13 @@ export default function CapabilityHub() {
   const [memoryValue, setMemoryValue] = useState('')
   const [installQueue, setInstallQueue] = useState<{ request_id: number; status: string; capability: Candidate }[]>([])
   const [runtimeInfo, setRuntimeInfo] = useState<{ runtime?: string; local_tools?: { id: string; description: string; available: boolean }[]; adapter_count?: number; pending_review_count?: number } | null>(null)
+  const [adapters, setAdapters] = useState<SavedAdapter[]>([])
+  const [adapterTarget, setAdapterTarget] = useState('')
+  const [adapterKey, setAdapterKey] = useState('')
+  const [adapterName, setAdapterName] = useState('')
+  const [adapterBaseUrl, setAdapterBaseUrl] = useState('')
+  const [adapterPath, setAdapterPath] = useState('/')
+  const [monitoringCounts, setMonitoringCounts] = useState<Record<string, number>>({})
 
   const loadRegistry = async () => {
     try {
@@ -46,20 +54,26 @@ export default function CapabilityHub() {
 
   const loadEcosystem = async () => {
     try {
-      const [packResponse, memoryResponse, queueResponse] = await Promise.all([
+      const [packResponse, memoryResponse, queueResponse, adapterResponse, monitorResponse] = await Promise.all([
         apiFetch('/api/capabilities/packs'),
         apiFetch('/api/capabilities/memory'),
         apiFetch('/api/capabilities/install-queue'),
+        apiFetch('/api/capabilities/adapters'),
+        apiFetch('/api/capabilities/monitoring'),
       ])
-      const [packData, memoryData, queueData] = await Promise.all([
+      const [packData, memoryData, queueData, adapterData, monitorData] = await Promise.all([
         readJson<{ packs?: { id: string; name: string; description: string }[] }>(packResponse),
         readJson<{ memory?: { key: string; category: string; value: unknown }[] }>(memoryResponse),
         readJson<{ requests?: { request_id: number; status: string; capability: Candidate }[] }>(queueResponse),
+        readJson<{ adapters?: SavedAdapter[] }>(adapterResponse),
+        readJson<{ counts?: Record<string, number> }>(monitorResponse),
       ])
       if (packResponse.ok) setPacks(packData?.packs || [])
       if (memoryResponse.ok) setMemory(memoryData?.memory || [])
       if (queueResponse.ok) setInstallQueue(queueData?.requests || [])
-    } catch { /* Optional ecosystem panels remain available when offline. */ }
+      if (adapterResponse.ok) setAdapters(adapterData?.adapters || [])
+      if (monitorResponse.ok) setMonitoringCounts(monitorData?.counts || [])
+    } catch { /* Optional ecosystem panels remain available when offline. */ }    } catch { /* Optional ecosystem panels remain available when offline. */ }
   }
 
   const grantReadOnly = async (id: number) => {
@@ -81,6 +95,54 @@ export default function CapabilityHub() {
       setStatus(data?.note || 'Queued for local review. No code has been executed.')
       await loadEcosystem()
     } catch (error) { setStatus(error instanceof Error ? error.message : 'Could not queue local review.') }
+  }
+
+  const configureAdapter = async () => {
+    const target = saved.find(item => String(item.id) === adapterTarget)
+    if (!target || target.status !== 'approved') { setStatus('Select an approved capability first.'); return }
+    let host = ''
+    try { host = new URL(adapterBaseUrl).hostname } catch { setStatus('Enter a valid HTTPS API base URL.'); return }
+    if (!adapterKey.trim() || !adapterName.trim() || !adapterBaseUrl.startsWith('https://')) {
+      setStatus('Enter an adapter ID, name and HTTPS API base URL.'); return
+    }
+    const definition = { id: adapterKey.trim().toLowerCase(), name: adapterName.trim(), method: 'GET',
+      base_url: adapterBaseUrl.trim(), allowed_hosts: [host], path: adapterPath.trim() || '/', params: {}, response_format: 'json' }
+    try {
+      const localSave = companionRequest<{ success: boolean }>('/capabilities/adapters', 'POST', definition)
+      const response = await apiFetch('/api/capabilities/registry/' + target.id + '/adapter', {
+        method: 'POST', body: JSON.stringify({ adapter_key: definition.id, name: definition.name,
+          base_url: definition.base_url, allowed_hosts: definition.allowed_hosts, path: definition.path,
+          params: {}, response_format: 'json', method: 'GET' }),
+      })
+      const data = await readJson<{ adapter?: SavedAdapter; detail?: string }>(response)
+      if (!response.ok || !data?.adapter) throw new Error(data?.detail || 'Could not save adapter.')
+      try { await localSave; setStatus('Adapter saved and synced to Minin Desktop. Test it explicitly before relying on it.') }
+      catch { setStatus('Adapter saved to your account. Check Minin Desktop and sync it again for local testing.') }
+      await loadEcosystem()
+    } catch (error) { setStatus(error instanceof Error ? error.message : 'Could not configure adapter.') }
+  }
+
+  const testAdapter = async (adapter: SavedAdapter) => {
+    if (!window.confirm('Run this read-only HTTPS GET adapter now?')) return
+    try {
+      const result = await companionRequest<{ success: boolean; error?: string; status_code?: number }>('/capabilities/adapters/run', 'POST', { adapter_id: adapter.adapter_key, confirmed: true })
+      const health = result.success ? 'healthy' : 'failed'
+      await apiFetch('/api/capabilities/adapters/' + adapter.id + '/health', { method: 'POST', body: JSON.stringify({ status: health, message: result.error || '' }) })
+      setStatus(result.success ? 'Adapter test succeeded (HTTP ' + result.status_code + ').' : 'Adapter test failed: ' + (result.error || 'unknown error'))
+      await loadEcosystem()
+    } catch (error) { setStatus(error instanceof Error ? error.message : 'Adapter test failed.') }
+  }
+
+  const rollbackAdapter = async (adapter: SavedAdapter) => {
+    if (!window.confirm('Restore the previous version of this adapter?')) return
+    try {
+      const response = await apiFetch('/api/capabilities/adapters/' + adapter.id + '/rollback', { method: 'POST' })
+      const data = await readJson<{ adapter?: SavedAdapter; detail?: string }>(response)
+      if (!response.ok || !data?.adapter) throw new Error(data?.detail || 'Rollback failed.')
+      await companionRequest('/capabilities/adapters', 'POST', data.adapter.definition)
+      setStatus('Previous adapter configuration restored and synced to Minin Desktop.')
+      await loadEcosystem()
+    } catch (error) { setStatus(error instanceof Error ? error.message : 'Rollback failed.') }
   }
 
   const checkLocalRuntime = async () => {
@@ -250,6 +312,29 @@ export default function CapabilityHub() {
         </div>)}
       </div>
 
+      <div className="space-y-3 rounded-lg border border-white/10 p-3">
+        <div className="font-mono text-[10px] uppercase tracking-widest text-white/40">Declarative API adapters · GET only</div>
+        <p className="font-mono text-[9px] text-white/35">Public HTTPS read-only endpoints only. Private-network targets, redirects, write methods and arbitrary code are blocked.</p>
+        <select value={adapterTarget} onChange={event => setAdapterTarget(event.target.value)} className="w-full rounded-lg border border-white/15 bg-[#10291b] px-3 py-2 font-mono text-xs text-white">
+          <option value="">Select an approved capability</option>
+          {saved.filter(item => item.status === 'approved').map(item => <option key={item.id} value={String(item.id)}>{item.title}</option>)}
+        </select>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          <input value={adapterKey} onChange={event => setAdapterKey(event.target.value)} placeholder="Adapter ID (e.g. public-weather)" className="min-w-0 rounded-lg border border-white/15 bg-black/25 px-3 py-2 font-mono text-xs text-white" />
+          <input value={adapterName} onChange={event => setAdapterName(event.target.value)} placeholder="Adapter name" className="min-w-0 rounded-lg border border-white/15 bg-black/25 px-3 py-2 font-mono text-xs text-white" />
+          <input value={adapterBaseUrl} onChange={event => setAdapterBaseUrl(event.target.value)} placeholder="https://api.example.com" className="min-w-0 rounded-lg border border-white/15 bg-black/25 px-3 py-2 font-mono text-xs text-white" />
+          <input value={adapterPath} onChange={event => setAdapterPath(event.target.value)} placeholder="/v1/endpoint" className="min-w-0 rounded-lg border border-white/15 bg-black/25 px-3 py-2 font-mono text-xs text-white" />
+        </div>
+        <button type="button" onClick={() => void configureAdapter()} className="rounded-lg border border-emerald-300/25 px-3 py-2 font-mono text-[10px] text-emerald-100">Save and sync adapter</button>
+        <div className="font-mono text-[10px] text-white/45">Health · {Object.entries(monitoringCounts).map(([key, value]) => key + ': ' + value).join(' · ') || 'No monitoring data'}</div>
+        {adapters.map(adapter => <div key={adapter.id} className="flex flex-col sm:flex-row sm:items-center gap-2 rounded-lg border border-white/10 p-2">
+          <div className="min-w-0 flex-1 font-mono text-[10px] text-white/65">{adapter.name} · v{adapter.version} · {adapter.health_status} · {adapter.status}</div>
+          <div className="flex flex-wrap gap-3">
+            {adapter.status !== 'disabled' && <button type="button" onClick={() => void testAdapter(adapter)} className="font-mono text-[10px] text-emerald-200 underline">Test</button>}
+            {adapter.rollback_available && <button type="button" onClick={() => void rollbackAdapter(adapter)} className="font-mono text-[10px] text-amber-200 underline">Rollback</button>}
+          </div>
+        </div>)}
+      </div>
       <div className="space-y-2">
         <div className="font-mono text-[10px] uppercase tracking-widest text-white/40">Domain capability packs · {packs.length}</div>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
