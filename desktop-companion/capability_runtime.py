@@ -148,6 +148,7 @@ def runtime_health() -> dict[str, Any]:
         "local_tools": tools,
         "adapter_count": len(adapters) if isinstance(adapters, list) else 0,
         "pending_review_count": len(queue) if isinstance(queue, list) else 0,
+        "monitoring": auto_monitor_status(),
     }
 
 
