@@ -74,7 +74,7 @@ export default function CapabilityHub() {
       if (queueResponse.ok) setInstallQueue(queueData?.requests || [])
       if (adapterResponse.ok) setAdapters(adapterData?.adapters || [])
       if (monitorResponse.ok) setMonitoringCounts(monitorData?.counts || {})
-    } catch { /* Optional ecosystem panels remain available when offline. */ }    } catch { /* Optional ecosystem panels remain available when offline. */ }
+    } catch { /* Optional ecosystem panels remain available when offline. */ }
   }
 
   const grantReadOnly = async (id: number) => {
