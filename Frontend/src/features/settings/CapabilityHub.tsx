@@ -72,7 +72,7 @@ export default function CapabilityHub() {
       if (memoryResponse.ok) setMemory(memoryData?.memory || [])
       if (queueResponse.ok) setInstallQueue(queueData?.requests || [])
       if (adapterResponse.ok) setAdapters(adapterData?.adapters || [])
-      if (monitorResponse.ok) setMonitoringCounts(monitorData?.counts || [])
+      if (monitorResponse.ok) setMonitoringCounts(monitorData?.counts || {})
     } catch { /* Optional ecosystem panels remain available when offline. */ }    } catch { /* Optional ecosystem panels remain available when offline. */ }
   }
 
@@ -108,7 +108,7 @@ export default function CapabilityHub() {
     const definition = { id: adapterKey.trim().toLowerCase(), name: adapterName.trim(), method: 'GET',
       base_url: adapterBaseUrl.trim(), allowed_hosts: [host], path: adapterPath.trim() || '/', params: {}, response_format: 'json' }
     try {
-      const localSave = companionRequest<{ success: boolean }>('/capabilities/adapters', 'POST', definition)
+      const localSave = companionRequest<{ success: boolean }>('/capabilities/adapters', 'POST', definition).then(() => true).catch(() => false)
       const response = await apiFetch('/api/capabilities/registry/' + target.id + '/adapter', {
         method: 'POST', body: JSON.stringify({ adapter_key: definition.id, name: definition.name,
           base_url: definition.base_url, allowed_hosts: definition.allowed_hosts, path: definition.path,
@@ -116,8 +116,8 @@ export default function CapabilityHub() {
       })
       const data = await readJson<{ adapter?: SavedAdapter; detail?: string }>(response)
       if (!response.ok || !data?.adapter) throw new Error(data?.detail || 'Could not save adapter.')
-      try { await localSave; setStatus('Adapter saved and synced to Minin Desktop. Test it explicitly before relying on it.') }
-      catch { setStatus('Adapter saved to your account. Check Minin Desktop and sync it again for local testing.') }
+      const localSynced = await localSave
+      setStatus(localSynced ? 'Adapter saved and synced to Minin Desktop. Test it explicitly before relying on it.' : 'Adapter saved to your account. Check Minin Desktop and sync it again for local testing.')
       await loadEcosystem()
     } catch (error) { setStatus(error instanceof Error ? error.message : 'Could not configure adapter.') }
   }
