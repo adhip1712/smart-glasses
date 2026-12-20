@@ -1,0 +1,246 @@
+"""Minin local capability runtime.
+
+Only declarative, read-only HTTPS adapters are executable here. Third-party
+source code and package install scripts are never imported or executed.
+"""
+from __future__ import annotations
+
+import ipaddress
+import json
+import os
+import shutil
+import socket
+import tempfile
+import urllib.error
+import urllib.parse
+import urllib.request
+from pathlib import Path
+from typing import Any
+
+APP_ROOT = Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "Minin" / "capabilities"
+ADAPTERS_FILE = APP_ROOT / "adapters.json"
+REVIEW_FILE = APP_ROOT / "review-queue.json"
+MAX_RESPONSE_BYTES = 1_000_000
+ALLOWED_LOCAL_TOOLS = {
+    "ffmpeg": "FFmpeg media processing",
+    "tesseract": "Tesseract OCR",
+    "stockfish": "Stockfish chess analysis",
+    "rg": "ripgrep local search",
+    "pandoc": "Pandoc document conversion",
+    "yt-dlp": "yt-dlp media metadata tool (permitted uses only)",
+}
+
+class CapabilityRuntimeError(ValueError):
+    pass
+
+
+def _read_json(path: Path, fallback: Any):
+    try:
+        value = json.loads(path.read_text(encoding="utf-8"))
+        return value
+    except (OSError, ValueError):
+        return fallback
+
+
+def _atomic_json(path: Path, value: Any) -> None:
+    APP_ROOT.mkdir(parents=True, exist_ok=True)
+    fd, temp_name = tempfile.mkstemp(prefix=".minin-cap-", suffix=".tmp", dir=str(APP_ROOT))
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as stream:
+            json.dump(value, stream, ensure_ascii=False, indent=2)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temp_name, path)
+    finally:
+        try:
+            os.unlink(temp_name)
+        except FileNotFoundError:
+            pass
+
+
+def _public_https_host(url: str) -> tuple[str, str]:
+    parsed = urllib.parse.urlsplit(str(url or "").strip())
+    if parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password:
+        raise CapabilityRuntimeError("Adapters must use HTTPS URLs without embedded credentials.")
+    if parsed.port not in (None, 443):
+        raise CapabilityRuntimeError("Only standard HTTPS port 443 is allowed.")
+    host = parsed.hostname.rstrip(".").casefold()
+    if not host or host in {"localhost", "localhost.localdomain"}:
+        raise CapabilityRuntimeError("Localhost is not allowed as an adapter host.")
+    try:
+        records = socket.getaddrinfo(host, 443, type=socket.SOCK_STREAM)
+    except OSError as exc:
+        raise CapabilityRuntimeError("The adapter host could not be resolved.") from exc
+    addresses = {record[4][0] for record in records}
+    if not addresses:
+        raise CapabilityRuntimeError("The adapter host has no address records.")
+    for address in addresses:
+        ip = ipaddress.ip_address(address)
+        if not ip.is_global:
+            raise CapabilityRuntimeError("Private, local and reserved network addresses are blocked.")
+    return host, parsed.path or "/"
+
+
+def validate_adapter(payload: dict[str, Any]) -> dict[str, Any]:
+    if not isinstance(payload, dict):
+        raise CapabilityRuntimeError("Adapter definition must be an object.")
+    name = str(payload.get("name") or "").strip()
+    adapter_id = str(payload.get("id") or "").strip()
+    if not name or len(name) > 100 or not adapter_id or len(adapter_id) > 80:
+        raise CapabilityRuntimeError("Adapter id and name are required.")
+    method = str(payload.get("method") or "GET").upper()
+    if method != "GET":
+        raise CapabilityRuntimeError("Only read-only GET adapters are enabled in this runtime.")
+    base_url = str(payload.get("base_url") or "").strip()
+    host, _ = _public_https_host(base_url)
+    allowed_hosts = payload.get("allowed_hosts")
+    if not isinstance(allowed_hosts, list) or host not in {str(x).casefold() for x in allowed_hosts}:
+        raise CapabilityRuntimeError("The exact HTTPS host must be explicitly listed in allowed_hosts.")
+    path = str(payload.get("path") or "/")
+    if not path.startswith("/") or path.startswith("//") or ".." in path.split("/") or len(path) > 500:
+        raise CapabilityRuntimeError("Adapter path must be a relative path on its configured host.")
+    params = payload.get("params") or {}
+    if not isinstance(params, dict) or len(params) > 20:
+        raise CapabilityRuntimeError("Adapter params must be an object with at most 20 entries.")
+    safe_params = {}
+    for key, value in params.items():
+        key = str(key)
+        if not key or len(key) > 80 or isinstance(value, (dict, list)):
+            raise CapabilityRuntimeError("Adapter query parameters must be short scalar values.")
+        safe_params[key] = str(value)[:500]
+    response_format = str(payload.get("response_format") or "json").lower()
+    if response_format not in {"json", "text"}:
+        raise CapabilityRuntimeError("response_format must be json or text.")
+    return {
+        "id": adapter_id,
+        "name": name,
+        "method": "GET",
+        "base_url": base_url.rstrip("/"),
+        "allowed_hosts": [host],
+        "path": path,
+        "params": safe_params,
+        "response_format": response_format,
+        "max_response_bytes": MAX_RESPONSE_BYTES,
+        "timeout_seconds": 8,
+    }
+
+
+def runtime_health() -> dict[str, Any]:
+    APP_ROOT.mkdir(parents=True, exist_ok=True)
+    tools = []
+    for executable, description in ALLOWED_LOCAL_TOOLS.items():
+        path = shutil.which(executable)
+        tools.append({"id": executable, "description": description, "available": bool(path), "path": path or ""})
+    adapters = _read_json(ADAPTERS_FILE, [])
+    queue = _read_json(REVIEW_FILE, [])
+    return {
+        "success": True,
+        "runtime": "minin-declarative-local-v1",
+        "execution_policy": "No third-party code execution; HTTPS GET adapters only; private network targets blocked.",
+        "local_tools": tools,
+        "adapter_count": len(adapters) if isinstance(adapters, list) else 0,
+        "pending_review_count": len(queue) if isinstance(queue, list) else 0,
+    }
+
+
+def import_review_queue(items: list[dict[str, Any]]) -> dict[str, Any]:
+    if not isinstance(items, list) or len(items) > 100:
+        raise CapabilityRuntimeError("Review queue must contain at most 100 entries.")
+    current = _read_json(REVIEW_FILE, [])
+    by_id = {str(x.get("request_id")): x for x in current if isinstance(x, dict)}
+    imported = 0
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        capability = item.get("capability") or {}
+        if not isinstance(capability, dict):
+            continue
+        url = str(capability.get("url") or "")
+        parsed = urllib.parse.urlsplit(url)
+        if parsed.scheme != "https" or parsed.hostname not in {
+            "github.com", "www.npmjs.com", "npmjs.com", "huggingface.co",
+            "registry.modelcontextprotocol.io", "hub.docker.com", "gitlab.com",
+            "www.nuget.org", "apis.io", "www.postman.com", "postman.com",
+            "pypi.org", "open-vsx.org", "crates.io", "repo1.maven.org", "rubygems.org"
+        }:
+            continue
+        request_id = str(item.get("request_id") or "")
+        if not request_id:
+            continue
+        by_id[request_id] = {
+            "request_id": request_id,
+            "status": "queued_for_local_review",
+            "title": str(capability.get("title") or "Unnamed capability")[:240],
+            "source": str(capability.get("source") or "")[:40],
+            "kind": str(capability.get("kind") or "")[:60],
+            "url": url,
+            "review_only": True,
+        }
+        imported += 1
+    _atomic_json(REVIEW_FILE, list(by_id.values())[-100:])
+    return {"success": True, "imported": imported, "pending": len(by_id), "executed": False}
+
+
+def list_adapters() -> dict[str, Any]:
+    adapters = _read_json(ADAPTERS_FILE, [])
+    return {"success": True, "adapters": adapters if isinstance(adapters, list) else []}
+
+
+def save_adapter(payload: dict[str, Any]) -> dict[str, Any]:
+    adapter = validate_adapter(payload)
+    adapters = _read_json(ADAPTERS_FILE, [])
+    if not isinstance(adapters, list):
+        adapters = []
+    existing = next((i for i, item in enumerate(adapters) if item.get("id") == adapter["id"]), None)
+    if existing is None:
+        adapters.append(adapter)
+    else:
+        adapters[existing] = adapter
+    _atomic_json(ADAPTERS_FILE, adapters[-100:])
+    return {"success": True, "adapter": adapter, "saved": True}
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        raise CapabilityRuntimeError("Redirects are blocked. Configure the final API endpoint directly.")
+
+
+def run_adapter(adapter_id: str, confirmed: bool) -> dict[str, Any]:
+    if confirmed is not True:
+        raise CapabilityRuntimeError("Confirm this read-only adapter request before running it.")
+    adapters = _read_json(ADAPTERS_FILE, [])
+    adapter = next((x for x in adapters if x.get("id") == adapter_id), None) if isinstance(adapters, list) else None
+    if not adapter:
+        raise CapabilityRuntimeError("Adapter not found.")
+    adapter = validate_adapter(adapter)
+    host, _ = _public_https_host(adapter["base_url"])
+    if host not in adapter["allowed_hosts"]:
+        raise CapabilityRuntimeError("Adapter host is not allow-listed.")
+    url = adapter["base_url"] + adapter["path"]
+    if adapter["params"]:
+        url += ("&" if "?" in url else "?") + urllib.parse.urlencode(adapter["params"])
+    request = urllib.request.Request(url, headers={"Accept": "application/json, text/plain", "User-Agent": "Minin-Local-Capability-Runtime/1.0"}, method="GET")
+    opener = urllib.request.build_opener(_NoRedirect())
+    try:
+        with opener.open(request, timeout=8) as response:
+            final = urllib.parse.urlsplit(response.geturl())
+            if final.scheme != "https" or final.hostname != host:
+                raise CapabilityRuntimeError("Response origin did not match the configured host.")
+            raw = response.read(MAX_RESPONSE_BYTES + 1)
+            if len(raw) > MAX_RESPONSE_BYTES:
+                raise CapabilityRuntimeError("Response exceeded the 1 MB limit.")
+            text = raw.decode("utf-8", errors="replace")
+            if adapter["response_format"] == "json":
+                try:
+                    output = json.loads(text)
+                except ValueError as exc:
+                    raise CapabilityRuntimeError("The API did not return valid JSON.") from exc
+            else:
+                output = text[:20000]
+            return {"success": True, "adapter_id": adapter_id, "status_code": response.status,
+                    "result": output, "verified_origin": host}
+    except urllib.error.HTTPError as exc:
+        return {"success": False, "adapter_id": adapter_id, "status_code": exc.code,
+                "error": "The API returned an HTTP error."}
+    except urllib.error.URLError as exc:
+        raise CapabilityRuntimeError("The API request failed to connect.") from exc
