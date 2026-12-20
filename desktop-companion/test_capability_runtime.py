@@ -101,21 +101,11 @@ class CapabilityRuntimeTests(unittest.TestCase):
                 if target not in self.items: raise RuntimeError(1168)
                 del self.items[target]
         fake = FakeWinCred()
-        with tempfile.TemporaryDirectory() as folder:
-            from pathlib import Path
-            adapters_path = Path(folder) / "adapters.json"
-            adapters_path.write_text('[{"id":"demo-weather"}]', encoding="utf-8")
-            with patch.object(runtime, "ADAPTERS_FILE", adapters_path), patch.object(runtime, "_win_credential_manager", return_value=fake):
-                saved = runtime.save_api_credential("demo-weather", "secret-value", "header", "X-API-Key")
-                listed = runtime._read_api_credential("demo-weather")
-                summary = runtime.list_api_credentials()
-                self.assertTrue(saved["stored"])
-                self.assertEqual(listed["secret"], "secret-value")
-                self.assertNotIn("secret-value", str(summary))
-                self.assertTrue(summary["credentials"][0]["has_credential"])
-                deleted = runtime.delete_api_credential("demo-weather")
-                self.assertTrue(deleted["deleted"])
-            return
+        with patch.object(runtime, "_read_json", return_value=[{"id": "demo-weather"}]), \
+             patch.object(runtime, "_win_credential_manager", return_value=fake):
+            saved = runtime.save_api_credential("demo-weather", "secret-value", "header", "X-API-Key")
+            listed = runtime._read_api_credential("demo-weather")
+            summary = runtime.list_api_credentials()
             self.assertTrue(saved["stored"])
             self.assertEqual(listed["secret"], "secret-value")
             self.assertNotIn("secret-value", str(summary))
