@@ -498,6 +498,28 @@ async function companionJson(path: string, method: 'GET' | 'POST' = 'GET', body?
   return companionRequest<any>(path, method, body)
 }
 
+// Activate the requested site in its selected Chrome profile. A saved HWND can
+// become stale when Chrome creates/reuses a window; retry within the same
+// profile before declaring the site unavailable. Never fall back to another
+// profile or to the Minin assistant window.
+async function activateTargetWebsiteTab(domain: string, profileDirectory: string, preferredWindowId: string) {
+  const request = (windowId: string) => companionJson('/website/activate', 'POST', {
+    domain,
+    profile_directory: profileDirectory,
+    ...(windowId ? { window_id: windowId } : {}),
+  })
+  let result: any = null
+  if (preferredWindowId) {
+    result = await request(preferredWindowId).catch(() => null)
+    if (result?.success && result.window_id) return result
+  }
+  result = await request('').catch(() => null)
+  return result?.success && result.window_id ? result : (result || {
+    success: false,
+    error: 'The requested site tab was not found in the selected Chrome profile.',
+  })
+}
+
 export async function executeAiWindowsAgent(input: string, readinessOnly = false): Promise<{ handled: boolean; message?: string }> {
   const goal = readinessOnly
     ? 'Inspect this currently open website for page readiness. Identify login/sign-in, account creation, consent, age checks, CAPTCHA/security verification, loading states, and blocking advertisement overlays. If a blocking advertisement has one unmistakable close/dismiss control, close only that control and inspect again. Do not start an activity or interact with any other page control. When the page is ready for the user, report that it is ready.'
@@ -558,7 +580,7 @@ export async function executeAiWindowsAgent(input: string, readinessOnly = false
       let activationError = ''
       for (let attempt = 0; attempt < 12; attempt++) {
         try {
-          activated = await companionJson('/website/activate', 'POST', { domain, profile_directory: profileDirectory, window_id: targetWindowId })
+          activated = await activateTargetWebsiteTab(domain, profileDirectory, targetWindowId)
           if (activated?.success) break
           activationError = String(activated?.error || 'The target tab is not visible yet.')
         } catch (error) {
@@ -598,18 +620,22 @@ export async function executeAiWindowsAgent(input: string, readinessOnly = false
         // Re-select the requested domain inside the exact browser window captured
         // at task start. Never follow a different window or silently switch targets.
         stage = 're-selecting ' + domain
-        const targetTab = await companionJson('/website/activate', 'POST', { domain, window_id: windowId, profile_directory: profileDirectory }).catch(() => null)
-        if (!targetTab?.success || String(targetTab.window_id) !== windowId) {
-          return { handled: true, message: 'The original ' + domain + ' tab is no longer available in its original browser window. I stopped without interacting with another tab.' }
+        const targetTab = await activateTargetWebsiteTab(domain, profileDirectory, windowId)
+        if (!targetTab?.success || !targetTab.window_id) {
+          return { handled: true, message: 'I could not find ' + domain + ' in the selected Chrome profile. I stopped without interacting with another tab. ' + String(targetTab?.error || '') }
         }
+        // Chrome may replace a top-level HWND while keeping the same profile
+        // and tab. Follow only the HWND returned by the domain-matched tab
+        // activation, then inspect that exact window before every action.
+        windowId = String(targetTab.window_id)
+        try { localStorage.setItem('visionary-target-website-window-id-v1', windowId) } catch { /* in-memory target remains valid */ }
         stage = 'refreshing the website inspection'
         const current = await companionJson('/website/inspect', 'POST', { window_id: windowId })
-        if (!current?.success || String(current.window_id) !== windowId) return { handled: true, message: 'I could not re-inspect the original ' + domain + ' browser window. I stopped without interacting with another tab.' }
-        const expectedBrand = domain.split('.')[0].toLocaleLowerCase()
-        if (!String(current.title || '').toLocaleLowerCase().includes(expectedBrand)) {
-          return { handled: true, message: 'The original browser window no longer shows ' + domain + '. I stopped without interacting with another tab.' }
+        if (!current?.success || String(current.window_id) !== windowId) return { handled: true, message: 'I could not inspect the exact Chrome window containing ' + domain + '. I stopped without interacting with another tab.' }
+        if (!/^(chrome|msedge|firefox|brave|opera|vivaldi)\.exe$/i.test(String(current.process_name || ''))) {
+          return { handled: true, message: 'The selected window is not a supported browser window. I stopped without interacting with another app.' }
         }
-        pageTitle = String(current.title || pageTitle)
+        pageTitle = String(current.title || targetTab.tab_title || pageTitle)
         visibleText = Array.isArray(current.visible_text) ? current.visible_text.slice(0, 100) : []
         controls = Array.isArray(current.controls) ? current.controls.slice(0, 120) : []
       } else {
