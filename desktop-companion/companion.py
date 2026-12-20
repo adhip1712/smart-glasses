@@ -17,6 +17,7 @@ from browser_launcher import (
     remove_chrome_profile_exception,
 )
 from updater import CURRENT_VERSION, check_for_update, install_latest_update
+from capability_runtime import runtime_health, import_review_queue, list_adapters, save_adapter, run_adapter
 try:
     from ui_automation import list_windows, inspect_window, inspect_active_website, activate_browser_tab, perform_action as perform_desktop_action, capture_window, click_window_point, hover_window_point, drag_window_points, save_sticky_note, pause_foreground_audio, resume_foreground_audio, Desktop as UIA_DESKTOP, automation_health as ui_automation_health
 except Exception as _uia_import_exc:
@@ -308,6 +309,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(200, {"success": True, "update_available": False, "managed_by_desktop_app": True, "message": "Automation updates are delivered with Minin desktop updates."})
             return self.reply(200, check_for_update())
         if path == "/health": return self.reply(200, {"success": True, "name": "Minin Desktop Automation" if os.environ.get("VN_EMBEDDED") == "1" else "Minin Desktop Automation", "version": CURRENT_VERSION, "embedded": os.environ.get("VN_EMBEDDED") == "1", "pid": os.getpid()})
+        if path == "/capabilities/runtime": return self.reply(200, runtime_health())
+        if path == "/capabilities/adapters": return self.reply(200, list_adapters())
         if path == "/automation/health":
             inventory = browser_installation_status()
             managed = browser_session_status()
@@ -399,6 +402,15 @@ class Handler(BaseHTTPRequestHandler):
                     return self.reply(410, {"success": False, "error": "Automation updates are included in Minin desktop updates."})
                 result = install_latest_update()
                 return self.reply(200 if result.get("success") else 409, result)
+            if path == "/capabilities/review-queue":
+                result = import_review_queue(data.get("requests") or [])
+                return self.reply(200, result)
+            if path == "/capabilities/adapters":
+                result = save_adapter(data)
+                return self.reply(200, result)
+            if path == "/capabilities/adapters/run":
+                result = run_adapter(str(data.get("adapter_id") or ""), data.get("confirmed") is True)
+                return self.reply(200 if result.get("success") else 502, result)
             if path == "/open-url":
                 result = open_website(data.get("url")); return self.reply(200, result)
             if path == "/browser/profile":
