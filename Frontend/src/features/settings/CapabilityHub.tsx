@@ -16,6 +16,7 @@ type SavedCapability = Candidate & { id: number; status: string }
 const sourceNames: Record<string, string> = {
   github: 'GitHub', npm: 'npm', huggingface: 'Hugging Face', mcp: 'MCP Registry',
   docker: 'Docker Hub', apis_io: 'APIs.io', postman: 'Postman', pypi: 'PyPI', openvsx: 'Open VSX',
+  gitlab: 'GitLab', nuget: 'NuGet', crates: 'crates.io', maven: 'Maven Central', rubygems: 'RubyGems',
 }
 
 export default function CapabilityHub() {
@@ -114,6 +115,12 @@ export default function CapabilityHub() {
           <option value="huggingface">Hugging Face</option>
           <option value="mcp">MCP Registry</option>
           <option value="docker">Docker Hub</option>
+          <option value="gitlab">GitLab</option>
+          <option value="nuget">NuGet</option>
+          <option value="crates">crates.io</option>
+          <option value="maven">Maven Central</option>
+          <option value="rubygems">RubyGems</option>
+          <option value="openvsx">Open VSX</option>
           <option value="apis_io">APIs.io</option>
           <option value="postman">Postman</option>
           <option value="pypi">PyPI</option>
