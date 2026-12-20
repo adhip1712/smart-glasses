@@ -570,30 +570,32 @@ def activate_browser_tab(domain, activity=None, window_id=None, profile_director
         if not windows:
             return {"success": False, "error": "The selected browser window is no longer available. Refresh /windows."}
     matches = []
+    brand = host.split(".")[0]
+    brand_pattern = re.compile(r"(?<![a-z0-9])" + re.escape(brand) + r"(?![a-z0-9])")
     for window in windows:
         try:
             window_title = str(window.window_text() or "").strip()
-            # Browser titles commonly append the site brand after the page title,
-            # so match the domain/brand anywhere rather than requiring a prefix.
-            brand = host.split(".")[0]
-            if requested and requested in window_title.casefold():
-                matches.append((window, None, window_title))
-            elif not requested and (host in window_title.casefold() or brand in window_title.casefold()):
-                matches.append((window, None, window_title))
+            lowered_window_title = window_title.casefold()
+            if host in lowered_window_title or brand_pattern.search(lowered_window_title):
+                score = 1 if requested and requested in lowered_window_title else 0
+                matches.append((score, window, None, window_title))
             for tab in window.descendants(control_type="TabItem"):
                 name = str(tab.window_text() or tab.element_info.name or "").strip()
                 lowered = name.casefold()
-                if requested and requested in lowered:
-                    matches.append((window, tab, name))
-                elif not requested and (host in lowered or brand in lowered):
-                    matches.append((window, tab, name))
+                # The domain is mandatory even when an activity phrase was
+                # supplied. Never activate a different site's tab just because
+                # its title happens to contain words like "get started".
+                if host in lowered or brand_pattern.search(lowered):
+                    score = 1 if requested and requested in lowered else 0
+                    matches.append((score, window, tab, name))
         except Exception:
             continue
     if not matches:
-        target = requested or host
-        return {"success": False, "error": "No browser tab title matched " + target + "."}
-    # The newest matching tab is last in the tab strip.
-    window, tab, name = matches[-1]
+        return {"success": False, "error": "No browser tab title matched " + host + "."}
+    # Prefer an activity-matching tab only among tabs for this domain; ties
+    # resolve to the newest matching tab in the tab strip.
+    matches.sort(key=lambda item: item[0])
+    _score, window, tab, name = matches[-1]
     try:
         window.restore()
         window.set_focus()
