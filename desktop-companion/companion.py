@@ -349,6 +349,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(200 if result.get("installed") else 503, result)
         if path == "/browser/inspect":
             try:
+                # This route launches the isolated Playwright browser on demand.
                 # Inspection is an explicit browser action: start Minin's
                 # isolated Playwright session if it has not been launched yet.
                 # The everyday Chrome profile remains untouched.
