@@ -26,6 +26,7 @@ router = APIRouter(prefix="/api/capabilities", tags=["capability ecosystem"])
 
 SOURCES = [
     {"id": "github", "name": "GitHub", "kind": "repositories", "mode": "live_search", "url": "https://github.com", "description": "Open-source libraries, engines, plugins, SDKs and projects."},
+    {"id": "local_tools", "name": "Local Tools", "kind": "offline_tools", "mode": "built_in", "url": "https://github.com", "description": "Curated software that can run locally without a third-party API key."},
     {"id": "npm", "name": "npm", "kind": "packages", "mode": "live_search", "url": "https://www.npmjs.com", "description": "JavaScript and TypeScript packages."},
     {"id": "huggingface", "name": "Hugging Face", "kind": "models", "mode": "live_search", "url": "https://huggingface.co/models", "description": "Open and hosted machine-learning models."},
     {"id": "mcp", "name": "MCP Registry", "kind": "servers", "mode": "live_search", "url": "https://registry.modelcontextprotocol.io", "description": "Model Context Protocol servers and tools."},
@@ -113,6 +114,31 @@ def _normalize(source: str, external_id: str, title: str, url: str,
             "title": str(title or "Untitled")[:240], "url": url, "description": str(description or "")[:1200],
             "kind": kind, "metadata": extra}
 
+LOCAL_TOOLS = [
+    {"id": "stockfish", "title": "Stockfish", "url": "https://github.com/official-stockfish/Stockfish", "description": "Local chess engine; no hosted API key required.", "kind": "engine", "platforms": ["Windows", "macOS", "Linux"]},
+    {"id": "python-chess", "title": "python-chess", "url": "https://github.com/niklasf/python-chess", "description": "Python library for chess rules, legal moves, PGN and FEN.", "kind": "library", "platforms": ["Python"]},
+    {"id": "ffmpeg", "title": "FFmpeg", "url": "https://github.com/FFmpeg/FFmpeg", "description": "Local audio and video conversion and processing toolkit.", "kind": "cli_tool", "platforms": ["Windows", "macOS", "Linux"]},
+    {"id": "tesseract", "title": "Tesseract OCR", "url": "https://github.com/tesseract-ocr/tesseract", "description": "Local optical character recognition engine.", "kind": "engine", "platforms": ["Windows", "macOS", "Linux"]},
+    {"id": "opencv", "title": "OpenCV", "url": "https://github.com/opencv/opencv", "description": "Computer vision and image processing library.", "kind": "library", "platforms": ["Python", "C++"]},
+    {"id": "yt-dlp", "title": "yt-dlp", "url": "https://github.com/yt-dlp/yt-dlp", "description": "Command-line media metadata and retrieval tool; use only where permitted by site terms and copyright.", "kind": "cli_tool", "platforms": ["Windows", "macOS", "Linux"]},
+    {"id": "whisper", "title": "Whisper", "url": "https://github.com/openai/whisper", "description": "Local speech recognition model and transcription toolkit.", "kind": "ai_model", "platforms": ["Python"]},
+    {"id": "ripgrep", "title": "ripgrep", "url": "https://github.com/BurntSushi/ripgrep", "description": "Fast local text and source-code search.", "kind": "cli_tool", "platforms": ["Windows", "macOS", "Linux"]},
+    {"id": "pandoc", "title": "Pandoc", "url": "https://github.com/jgm/pandoc", "description": "Local document conversion across many text formats.", "kind": "cli_tool", "platforms": ["Windows", "macOS", "Linux"]},
+    {"id": "piper", "title": "Piper TTS", "url": "https://github.com/OHF-Voice/piper1-gpl", "description": "Local neural text-to-speech engine; model licensing varies.", "kind": "engine", "platforms": ["Windows", "Linux"]},
+]
+
+def _search_local_tools(q: str):
+    terms = set(re.findall(r"[a-z0-9]+", q.casefold()))
+    matches = []
+    for tool in LOCAL_TOOLS:
+        haystack = (tool["title"] + " " + tool["description"] + " " + " ".join(tool["platforms"])).casefold()
+        if q.casefold() in haystack or terms.intersection(set(re.findall(r"[a-z0-9]+", haystack))):
+            matches.append(_normalize("local_tools", tool["id"], tool["title"], tool["url"],
+                                      tool["description"], tool["kind"],
+                                      requires_api_key=False, platforms=tool["platforms"],
+                                      install_requires_review=True))
+    return matches
+
 async def _search_github(client: httpx.AsyncClient, q: str):
     response = await client.get("https://api.github.com/search/repositories",
         params={"q": q + " archived:false", "sort": "stars", "order": "desc", "per_page": 10},
@@ -194,7 +220,7 @@ async def search_capabilities(request: Request, q: str = Query(min_length=2, max
     live = selected & {"github", "npm", "huggingface", "mcp", "docker"}
     handlers = {"github": _search_github, "npm": _search_npm, "huggingface": _search_huggingface,
                 "mcp": _search_mcp, "docker": _search_docker}
-    results: list[dict[str, Any]] = []
+    results: list[dict[str, Any]] = _search_local_tools(query) if "local_tools" in selected else []
     errors: dict[str, str] = {}
     async with httpx.AsyncClient(timeout=httpx.Timeout(9.0, connect=4.0),
                                  headers={"User-Agent": "Minin-Capability-Discovery/1.0"}) as client:
@@ -207,11 +233,17 @@ async def search_capabilities(request: Request, q: str = Query(min_length=2, max
             else:
                 results.extend(outcome)
     # Catalogue-only sources remain visible and linkable; no undocumented API is assumed.
+    catalogue_search_urls = {
+        "apis_io": "https://apis.io",
+        "postman": "https://www.postman.com/explore",
+        "pypi": "https://pypi.org/search/?q=" + quote(query),
+        "openvsx": "https://open-vsx.org/?query=" + quote(query),
+    }
     for source in selected & {"apis_io", "postman", "pypi", "openvsx"}:
         meta = SOURCES_BY_ID[source]
+        search_url = catalogue_search_urls[source]
         results.append(_normalize(source, query, f"Search {meta['name']} for {query}",
-            meta["url"], meta["description"], "catalogue",
-            search_url=meta["url"] + ("?q=" + quote(query) if source in {"postman", "pypi", "openvsx"} else "")))
+            search_url, meta["description"], "catalogue", search_url=search_url))
     results.sort(key=lambda item: (item["source"] not in {"github", "huggingface"}, -int(item["metadata"].get("stars", item["metadata"].get("downloads", 0)) or 0)))
     return {"query": query, "results": results[:60], "errors": errors,
             "searched_sources": sorted(selected), "checked_at": datetime.utcnow().isoformat() + "Z"}
