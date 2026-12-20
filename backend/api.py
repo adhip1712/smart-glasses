@@ -36,6 +36,7 @@ try:
     from backend.database import engine, SessionLocal, Base
     from backend.models import Conversation, Message, RecentLocation, MusicPlaylist, Setting, User
     from backend.feature_api import router as feature_router, NexusMemory
+    from backend.capability_hub import router as capability_router
     from backend.auth_api import router as auth_router, authenticate_token
     from backend.device_api import router as device_router
     from backend.camera_api import router as camera_router
@@ -47,6 +48,7 @@ except ImportError:
     from database import engine, SessionLocal, Base
     from models import Conversation, Message, RecentLocation, MusicPlaylist, Setting, User
     from feature_api import router as feature_router, NexusMemory
+    from capability_hub import router as capability_router
     from auth_api import router as auth_router, authenticate_token
     from device_api import router as device_router
     from camera_api import router as camera_router
@@ -1236,6 +1238,7 @@ app = FastAPI(
 
 app.include_router(auth_router)
 app.include_router(feature_router)
+app.include_router(capability_router)
 app.include_router(youtube_oauth_router)
 app.include_router(social_auth_router)
 app.include_router(whatsapp_router)
