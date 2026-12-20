@@ -5,6 +5,8 @@ Never reads text from edit controls (which may contain private or secret data).
 """
 from __future__ import annotations
 
+import re
+
 try:
     from pywinauto import Desktop
     from pywinauto.keyboard import send_keys
