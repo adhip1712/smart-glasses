@@ -17,7 +17,7 @@ from browser_launcher import (
     remove_chrome_profile_exception,
 )
 from updater import CURRENT_VERSION, check_for_update, install_latest_update
-from capability_runtime import runtime_health, import_review_queue, list_adapters, save_adapter, run_adapter, import_openapi, rollback_local_adapter
+from capability_runtime import runtime_health, import_review_queue, list_adapters, save_adapter, run_adapter, import_openapi, rollback_local_adapter, auto_monitor_status, set_auto_monitor, start_auto_monitor
 try:
     from ui_automation import list_windows, inspect_window, inspect_active_website, activate_browser_tab, perform_action as perform_desktop_action, capture_window, click_window_point, hover_window_point, drag_window_points, save_sticky_note, pause_foreground_audio, resume_foreground_audio, Desktop as UIA_DESKTOP, automation_health as ui_automation_health
 except Exception as _uia_import_exc:
@@ -311,6 +311,7 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/health": return self.reply(200, {"success": True, "name": "Minin Desktop Automation" if os.environ.get("VN_EMBEDDED") == "1" else "Minin Desktop Automation", "version": CURRENT_VERSION, "embedded": os.environ.get("VN_EMBEDDED") == "1", "pid": os.getpid()})
         if path == "/capabilities/runtime": return self.reply(200, runtime_health())
         if path == "/capabilities/adapters": return self.reply(200, list_adapters())
+        if path == "/capabilities/monitoring": return self.reply(200, auto_monitor_status())
         if path == "/automation/health":
             inventory = browser_installation_status()
             managed = browser_session_status()
@@ -416,6 +417,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(200 if result.get("success") else 502, result)
             if path == "/capabilities/adapters/rollback":
                 result = rollback_local_adapter(str(data.get("adapter_id") or ""))
+                return self.reply(200, result)
+            if path == "/capabilities/monitoring":
+                result = set_auto_monitor(data.get("enabled"))
                 return self.reply(200, result)
             if path == "/open-url":
                 result = open_website(data.get("url")); return self.reply(200, result)
@@ -545,6 +549,7 @@ if __name__ == "__main__":
             set_startup_enabled(False)
         else:
             apply_startup_preference()
+        start_auto_monitor()
         log_runtime_startup("Python runtime entered main; embedded=" + str(os.environ.get("VN_EMBEDDED") == "1") + "; pid=" + str(os.getpid()))
         server = ThreadingHTTPServer((HOST, PORT), Handler)
         log_runtime_startup("HTTP server listening on " + HOST + ":" + str(PORT) + "; browser setup is lazy")
