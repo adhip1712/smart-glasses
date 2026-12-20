@@ -37,6 +37,7 @@ try:
     from backend.youtube_oauth_api import router as youtube_oauth_router
     from backend.social_auth_api import router as social_auth_router
     from backend.whatsapp_api import router as whatsapp_router
+    from backend.capability_registry import router as capability_router
 except ImportError:
     from database import engine, SessionLocal, Base
     from models import Conversation, Message, RecentLocation, MusicPlaylist, Setting, User
@@ -47,6 +48,7 @@ except ImportError:
     from youtube_oauth_api import router as youtube_oauth_router
     from social_auth_api import router as social_auth_router
     from whatsapp_api import router as whatsapp_router
+    from capability_registry import router as capability_router
 
 
 # =========================================================
@@ -1164,6 +1166,7 @@ app.include_router(auth_router)
 app.include_router(youtube_oauth_router)
 app.include_router(social_auth_router)
 app.include_router(whatsapp_router)
+app.include_router(capability_router)
 
 
 # =========================================================

@@ -51,7 +51,7 @@ react(),
           rewrite: path => path.replace(/^\/oauth-api/, ''),
         },
         '/api': {
-          target: process.env.VITE_BACKEND_URL || 'http://127.0.0.1:8001',
+          target: process.env.VITE_BACKEND_URL || 'https://visionary-nexus-api-dyky.onrender.com',
           changeOrigin: true,
         },
       },
@@ -66,7 +66,7 @@ react(),
       port: parseInt(process.env.PORT || '8443'),
       proxy: {
         '/api': {
-          target: process.env.VITE_BACKEND_URL || 'http://127.0.0.1:8001',
+          target: process.env.VITE_BACKEND_URL || 'https://visionary-nexus-api-dyky.onrender.com',
           changeOrigin: true,
         },
       },

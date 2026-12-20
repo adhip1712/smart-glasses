@@ -1,5 +1,5 @@
 import datetime as dt
-import json, os, re, socket, subprocess, threading, uuid, winreg, traceback
+import json, os, re, socket, subprocess, threading, uuid, winreg, traceback, shutil
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -141,6 +141,54 @@ def set_alarm(request):
         timer.daemon = True; timer.start(); TIMERS[alarm_id] = timer
     precision = "Windows Task Scheduler (minute precision)" if fallback else "seconds while the companion remains running"
     return {"success": True, "alarm_id": alarm_id, "scheduled_for": when.isoformat(timespec="seconds"), "task_scheduler_fallback": fallback, "precision": precision, "note": "The laptop must be awake and the user signed in for the interactive alert. Keep the companion running for second-level precision."}
+def discover_local_capabilities():
+    candidates = [os.getenv("STOCKFISH_EXECUTABLE"), shutil.which("stockfish"),
+        r"C:\Program Files\Stockfish\stockfish.exe", r"C:\tools\stockfish\stockfish.exe"]
+    engine = next((p for p in candidates if p and os.path.isfile(p)), None)
+    chess_lib = False
+    try:
+        import chess  # optional python-chess package
+        chess_lib = True
+    except Exception:
+        pass
+    return {"success": True, "tools": [
+        {"id": "stockfish", "name": "Stockfish chess engine", "status": "installed" if engine else "not-installed", "path": engine, "protocol": "UCI", "automatic_install_allowed": False},
+        {"id": "python-chess", "name": "python-chess", "status": "installed" if chess_lib else "not-installed", "automatic_install_allowed": False}],
+        "scope": "Windows desktop host"}
+
+def analyze_with_stockfish(data):
+    fen = str(data.get("fen") or "").strip()
+    if len(fen) > 200 or len(fen.split()) != 6:
+        return {"success": False, "error": "Provide a valid six-field chess FEN position."}
+    try:
+        depth = max(1, min(24, int(data.get("depth", 12))))
+        movetime = max(50, min(3000, int(data.get("movetime_ms", 800))))
+    except (TypeError, ValueError):
+        return {"success": False, "error": "Depth and movetime must be numbers within the supported range."}
+    inventory = discover_local_capabilities()
+    engine = next((item.get("path") for item in inventory["tools"] if item["id"] == "stockfish"), None)
+    if not engine:
+        return {"success": False, "error": "Stockfish is not installed. Set STOCKFISH_EXECUTABLE to an approved local Stockfish executable.", "install_required": True}
+    try:
+        proc = subprocess.Popen([engine], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace", shell=False)
+        commands = "uci\nisready\nposition fen " + fen + "\ngo depth " + str(depth) + " movetime " + str(movetime) + "\n"
+        proc.stdin.write(commands); proc.stdin.flush()
+        lines = []
+        bestmove = None
+        while len(lines) < 400:
+            line = proc.stdout.readline()
+            if not line: break
+            line = line.strip()
+            if line.startswith("info ") and (" score " in line or " depth " in line): lines.append(line[:500])
+            if line.startswith("bestmove "):
+                bestmove = line.split()[1] if len(line.split()) > 1 else None
+                break
+        proc.stdin.write("quit\n"); proc.stdin.flush()
+        try: proc.wait(timeout=1)
+        except subprocess.TimeoutExpired: proc.kill()
+        return {"success": bool(bestmove), "bestmove": bestmove, "analysis": lines[-12:], "engine": "Stockfish", "depth_limit": depth, "movetime_ms_limit": movetime, "note": "Analysis only. No move was played or sent to a website."}
+    except Exception as exc:
+        return {"success": False, "error": "Stockfish analysis failed: " + type(exc).__name__}
 class Handler(BaseHTTPRequestHandler):
     def reply(self, status, data):
         origin = self.headers.get("Origin", "")
@@ -156,7 +204,8 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.headers.get("Origin") not in ORIGINS: return self.reply(403, {"success": False, "error": "Origin not allowed"})
         path = urlparse(self.path).path
-        if path == "/health": return self.reply(200, {"success": True, "name": "Visionary Nexus Companion", "version": "3.5"})
+        if path == "/health": return self.reply(200, {"success": True, "name": "Minin Desktop Companion", "version": "3.6"})
+        if path == "/capabilities/local-tools": return self.reply(200, discover_local_capabilities())
         if path == "/apps": return self.reply(200, {"success": True, "apps": [{"name": a["name"], "kind": a["kind"]} for a in discover_apps()]})
         if path == "/windows":
             try: return self.reply(200, {"success": True, "windows": list_windows()})
@@ -175,6 +224,9 @@ class Handler(BaseHTTPRequestHandler):
             if length < 0 or length > 12000: return self.reply(413, {"success": False, "error": "Request body too large"})
             data = json.loads(self.rfile.read(length) or b"{}")
             path = urlparse(self.path).path
+            if path == "/chess/analyze":
+                result = analyze_with_stockfish(data)
+                return self.reply(200 if result.get("success") else 409, result)
             if path == "/open-url":
                 result = open_website(data.get("url")); return self.reply(200, result)
             if path == "/website/resolve":

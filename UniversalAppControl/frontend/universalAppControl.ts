@@ -592,10 +592,6 @@ export async function executeAiWindowsAgent(input: string, readinessOnly = false
         stage = 'refreshing the website inspection'
         const current = await companionJson('/website/inspect', 'POST', { window_id: windowId })
         if (!current?.success || String(current.window_id) !== windowId) return { handled: true, message: 'I could not re-inspect the original ' + domain + ' browser window. I stopped without interacting with another tab.' }
-        const expectedBrand = domain.split('.')[0].toLocaleLowerCase()
-        if (!String(current.title || '').toLocaleLowerCase().includes(expectedBrand)) {
-          return { handled: true, message: 'The original browser window no longer shows ' + domain + '. I stopped without interacting with another tab.' }
-        }
         pageTitle = String(current.title || pageTitle)
         visibleText = Array.isArray(current.visible_text) ? current.visible_text.slice(0, 100) : []
         controls = Array.isArray(current.controls) ? current.controls.slice(0, 120) : []
@@ -631,8 +627,8 @@ export async function executeAiWindowsAgent(input: string, readinessOnly = false
       if (startGameRequest) {
         const pageEvidence = [pageTitle, ...visibleText, ...controls.map((item: any) => String(item.name || ''))].join(' ').toLocaleLowerCase()
         const blockedByGate = /\b(sign\s*in|log\s*in|login|create\s+(?:an?\s+)?account|register|account\s+required|must\s+be\s+logged\s+in)\b|verify\s+you\s+are\s+human|captcha|confirm\s+your\s+age|age\s+verification|accept\s+(?:the\s+)?cookies\s+to\s+continue/i.test(pageEvidence)
-        if (blockedByGate) return { handled: true, message: 'Sign-in is required to start this game. Please sign in to GeoGuessr, then tell me to continue. I will inspect the page again before clicking Start Game.' }
-        const startButtons = controls.filter((item: any) => item.enabled && String(item.name || '').trim().toLocaleLowerCase() === 'start game' && String(item.control_type || '').toLocaleLowerCase() === 'button')
+        if (blockedByGate) return { handled: true, message: 'Sign-in is required to start this game. Please sign in to ' + domain + ', then tell me to continue. I will inspect the page again before clicking Start Game.' }
+        const startButtons = controls.filter((item: any) => item.enabled !== false && String(item.name || '').trim().toLocaleLowerCase() === 'start game' && ['button', 'hyperlink', 'link'].includes(String(item.control_type || '').toLocaleLowerCase()))
         if (startButtons.length === 1) {
           stage = 'checking the action policy'
           const policyMessage = await integrityMessage(goal, activityContext)
