@@ -414,7 +414,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(200, result)
             if path == "/capabilities/adapters/run":
                 result = run_adapter(str(data.get("adapter_id") or ""), data.get("confirmed") is True)
-                return self.reply(200 if result.get("success") else 502, result)
+                return self.reply(200, result)
             if path == "/capabilities/adapters/rollback":
                 result = rollback_local_adapter(str(data.get("adapter_id") or ""))
                 return self.reply(200, result)
