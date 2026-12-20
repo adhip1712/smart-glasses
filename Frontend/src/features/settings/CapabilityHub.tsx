@@ -28,6 +28,11 @@ export default function CapabilityHub() {
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [plan, setPlan] = useState<string[]>([])
   const [sourceFilter, setSourceFilter] = useState('all')
+  const [packs, setPacks] = useState<{ id: string; name: string; description: string }[]>([])
+  const [memory, setMemory] = useState<{ key: string; category: string; value: unknown }[]>([])
+  const [memoryKey, setMemoryKey] = useState('')
+  const [memoryValue, setMemoryValue] = useState('')
+  const [installQueue, setInstallQueue] = useState<{ request_id: number; status: string; capability: Candidate }[]>([])
 
   const loadRegistry = async () => {
     try {
@@ -37,7 +42,61 @@ export default function CapabilityHub() {
     } catch { /* Keep the capability panel usable while offline. */ }
   }
 
-  useEffect(() => { void loadRegistry() }, [])
+  const loadEcosystem = async () => {
+    try {
+      const [packResponse, memoryResponse, queueResponse] = await Promise.all([
+        apiFetch('/api/capabilities/packs'),
+        apiFetch('/api/capabilities/memory'),
+        apiFetch('/api/capabilities/install-queue'),
+      ])
+      const [packData, memoryData, queueData] = await Promise.all([
+        readJson<{ packs?: { id: string; name: string; description: string }[] }>(packResponse),
+        readJson<{ memory?: { key: string; category: string; value: unknown }[] }>(memoryResponse),
+        readJson<{ requests?: { request_id: number; status: string; capability: Candidate }[] }>(queueResponse),
+      ])
+      if (packResponse.ok) setPacks(packData?.packs || [])
+      if (memoryResponse.ok) setMemory(memoryData?.memory || [])
+      if (queueResponse.ok) setInstallQueue(queueData?.requests || [])
+    } catch { /* Optional ecosystem panels remain available when offline. */ }
+  }
+
+  const grantReadOnly = async (id: number) => {
+    try {
+      const response = await apiFetch('/api/capabilities/registry/' + id + '/permissions', {
+        method: 'PUT', body: JSON.stringify({ scopes: ['read_public_data'] }),
+      })
+      const data = await readJson<{ detail?: string }>(response)
+      if (!response.ok) throw new Error(data?.detail || 'Could not save permissions.')
+      setStatus('Read-only public-data permission saved.')
+    } catch (error) { setStatus(error instanceof Error ? error.message : 'Could not save permissions.') }
+  }
+
+  const queueInstall = async (id: number) => {
+    try {
+      const response = await apiFetch('/api/capabilities/registry/' + id + '/install-request', { method: 'POST' })
+      const data = await readJson<{ status?: string; detail?: string; note?: string }>(response)
+      if (!response.ok) throw new Error(data?.detail || 'Could not queue local review.')
+      setStatus(data?.note || 'Queued for local review. No code has been executed.')
+      await loadEcosystem()
+    } catch (error) { setStatus(error instanceof Error ? error.message : 'Could not queue local review.') }
+  }
+
+  const saveMemory = async () => {
+    const key = memoryKey.trim()
+    if (!key || !memoryValue.trim()) { setStatus('Enter a memory key and value.'); return }
+    try {
+      const response = await apiFetch('/api/capabilities/memory', {
+        method: 'PUT', body: JSON.stringify({ key, category: 'preference', value: memoryValue }),
+      })
+      const data = await readJson<{ detail?: string }>(response)
+      if (!response.ok) throw new Error(data?.detail || 'Could not save capability memory.')
+      setMemoryKey(''); setMemoryValue('')
+      setStatus('Capability memory saved.')
+      await loadEcosystem()
+    } catch (error) { setStatus(error instanceof Error ? error.message : 'Could not save capability memory.') }
+  }
+
+  useEffect(() => { void loadRegistry(); void loadEcosystem() }, [])
 
   const search = async () => {
     const clean = query.trim()
@@ -168,10 +227,41 @@ export default function CapabilityHub() {
           <div className="flex flex-wrap gap-2">
             {item.status !== 'approved' && <button type="button" onClick={() => void setCapabilityStatus(item.id, 'approved')} className="font-mono text-[10px] text-emerald-200 underline">Approve</button>}
             {item.status !== 'rejected' && <button type="button" onClick={() => void setCapabilityStatus(item.id, 'rejected')} className="font-mono text-[10px] text-amber-200 underline">Reject</button>}
-            {item.status === 'approved' && <button type="button" onClick={() => void setCapabilityStatus(item.id, 'disabled')} className="font-mono text-[10px] text-white/50 underline">Disable</button>}
+            {item.status === 'approved' && <><button type="button" onClick={() => void grantReadOnly(item.id)} className="font-mono text-[10px] text-sky-200 underline">Grant read-only</button><button type="button" onClick={() => void queueInstall(item.id)} className="font-mono text-[10px] text-emerald-200 underline">Queue local review</button><button type="button" onClick={() => void setCapabilityStatus(item.id, 'disabled')} className="font-mono text-[10px] text-white/50 underline">Disable</button></>}
             <a href={item.url} target="_blank" rel="noreferrer" className="font-mono text-[10px] text-white/60 underline">Source</a>
           </div>
         </div>)}
+      </div>
+
+      <div className="space-y-2">
+        <div className="font-mono text-[10px] uppercase tracking-widest text-white/40">Domain capability packs · {packs.length}</div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          {packs.map(pack => <div key={pack.id} className="rounded-lg border border-white/10 bg-black/10 p-3">
+            <div className="font-mono text-xs text-emerald-100/90">{pack.name}</div>
+            <p className="mt-1 font-mono text-[10px] leading-relaxed text-white/40">{pack.description}</p>
+          </div>)}
+        </div>
+      </div>
+      <div className="space-y-2">
+        <div className="font-mono text-[10px] uppercase tracking-widest text-white/40">Capability memory · {memory.length}</div>
+        <div className="flex flex-col sm:flex-row gap-2">
+          <input value={memoryKey} onChange={event => setMemoryKey(event.target.value)} placeholder="Memory key"
+            className="min-w-0 rounded-lg border border-white/15 bg-black/25 px-3 py-2 font-mono text-xs text-white outline-none focus:border-emerald-400" />
+          <input value={memoryValue} onChange={event => setMemoryValue(event.target.value)} placeholder="Preference or integration note"
+            className="min-w-0 flex-1 rounded-lg border border-white/15 bg-black/25 px-3 py-2 font-mono text-xs text-white outline-none focus:border-emerald-400" />
+          <button type="button" onClick={() => void saveMemory()} className="rounded-lg border border-emerald-300/30 px-3 py-2 font-mono text-[10px] text-emerald-100">Save memory</button>
+        </div>
+        {memory.map(item => <div key={item.key} className="rounded-lg border border-white/10 px-3 py-2 font-mono text-[10px] text-white/55">
+          <span className="text-emerald-100/80">{item.key}</span> · {String(item.value)}
+        </div>)}
+      </div>
+      <div className="space-y-2">
+        <div className="font-mono text-[10px] uppercase tracking-widest text-white/40">Local install review queue · {installQueue.length}</div>
+        {installQueue.length === 0 && <p className="font-mono text-[10px] text-white/35">No local install requests queued.</p>}
+        {installQueue.map(item => <div key={item.request_id} className="rounded-lg border border-white/10 px-3 py-2 font-mono text-[10px] text-white/55">
+          {item.capability.title} · {item.status}
+        </div>)}
+        <p className="font-mono text-[9px] text-white/30">Queueing does not install or run software. Minin Desktop must perform a separate isolated review.</p>
       </div>
       <p className="font-mono text-[9px] text-white/30">
         Approval is a review decision only. Installing or running third-party software requires a separate local, sandboxed installer with explicit permission.
