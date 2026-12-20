@@ -513,6 +513,11 @@ async function activateTargetWebsiteTab(domain: string, profileDirectory: string
     result = await request(preferredWindowId).catch(() => null)
     if (result?.success && result.window_id) return result
   }
+  // Without a known profile, do not broaden the search across Chrome profiles.
+  if (!profileDirectory) return result || {
+    success: false,
+    error: 'The selected Chrome profile could not be verified, so Minin did not switch profiles.',
+  }
   result = await request('').catch(() => null)
   return result?.success && result.window_id ? result : (result || {
     success: false,
