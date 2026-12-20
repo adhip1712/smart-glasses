@@ -11,6 +11,7 @@ import os
 import shutil
 import socket
 import tempfile
+import threading
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -20,6 +21,10 @@ from typing import Any
 APP_ROOT = Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "Minin" / "capabilities"
 ADAPTERS_FILE = APP_ROOT / "adapters.json"
 REVIEW_FILE = APP_ROOT / "review-queue.json"
+MONITOR_SETTINGS_FILE = APP_ROOT / "monitor-settings.json"
+_MONITOR_STOP = threading.Event()
+_MONITOR_THREAD = None
+MONITOR_INTERVAL_SECONDS = 6 * 60 * 60
 MAX_RESPONSE_BYTES = 1_000_000
 ALLOWED_LOCAL_TOOLS = {
     "ffmpeg": "FFmpeg media processing",
@@ -379,3 +384,43 @@ def rollback_local_adapter(adapter_id: str) -> dict[str, Any]:
     adapters[index] = previous
     _atomic_json(ADAPTERS_FILE, adapters)
     return {"success": True, "adapter": previous, "rolled_back": True}
+
+
+def auto_monitor_status() -> dict[str, Any]:
+    settings = _read_json(MONITOR_SETTINGS_FILE, {"enabled": False})
+    return {"enabled": bool(settings.get("enabled")), "interval_hours": 6,
+            "policy": "Opt-in read-only GET checks; each adapter uses its configured public HTTPS host."}
+
+
+def set_auto_monitor(enabled: bool) -> dict[str, Any]:
+    if not isinstance(enabled, bool):
+        raise CapabilityRuntimeError("enabled must be a boolean.")
+    _atomic_json(MONITOR_SETTINGS_FILE, {"enabled": enabled, "interval_hours": 6})
+    if enabled:
+        start_auto_monitor()
+    else:
+        _MONITOR_STOP.set()
+    return {"success": True, **auto_monitor_status()}
+
+
+def _auto_monitor_loop() -> None:
+    while not _MONITOR_STOP.wait(MONITOR_INTERVAL_SECONDS):
+        adapters = _read_json(ADAPTERS_FILE, [])
+        for adapter in adapters if isinstance(adapters, list) else []:
+            if not _MONITOR_STOP.is_set() and isinstance(adapter, dict):
+                try:
+                    run_adapter(str(adapter.get("id") or ""), True)
+                except Exception as exc:
+                    _record_adapter_health(str(adapter.get("id") or ""), "failed", type(exc).__name__)
+
+
+def start_auto_monitor() -> None:
+    global _MONITOR_THREAD
+    settings = _read_json(MONITOR_SETTINGS_FILE, {"enabled": False})
+    if not settings.get("enabled"):
+        return
+    if _MONITOR_THREAD and _MONITOR_THREAD.is_alive():
+        return
+    _MONITOR_STOP.clear()
+    _MONITOR_THREAD = threading.Thread(target=_auto_monitor_loop, name="MininCapabilityHealth", daemon=True)
+    _MONITOR_THREAD.start()
