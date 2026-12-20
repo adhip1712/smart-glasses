@@ -393,6 +393,7 @@ def auto_monitor_status() -> dict[str, Any]:
 
 
 def set_auto_monitor(enabled: bool) -> dict[str, Any]:
+    global _MONITOR_THREAD
     if not isinstance(enabled, bool):
         raise CapabilityRuntimeError("enabled must be a boolean.")
     _atomic_json(MONITOR_SETTINGS_FILE, {"enabled": enabled, "interval_hours": 6})
@@ -400,6 +401,10 @@ def set_auto_monitor(enabled: bool) -> dict[str, Any]:
         start_auto_monitor()
     else:
         _MONITOR_STOP.set()
+        thread = _MONITOR_THREAD
+        if thread and thread.is_alive() and thread is not threading.current_thread():
+            thread.join(timeout=1)
+        _MONITOR_THREAD = None
     return {"success": True, **auto_monitor_status()}
 
 
