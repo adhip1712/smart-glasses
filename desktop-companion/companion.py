@@ -17,7 +17,7 @@ from browser_launcher import (
     remove_chrome_profile_exception,
 )
 from updater import CURRENT_VERSION, check_for_update, install_latest_update
-from capability_runtime import runtime_health, import_review_queue, list_adapters, save_adapter, run_adapter
+from capability_runtime import runtime_health, import_review_queue, list_adapters, save_adapter, run_adapter, import_openapi
 try:
     from ui_automation import list_windows, inspect_window, inspect_active_website, activate_browser_tab, perform_action as perform_desktop_action, capture_window, click_window_point, hover_window_point, drag_window_points, save_sticky_note, pause_foreground_audio, resume_foreground_audio, Desktop as UIA_DESKTOP, automation_health as ui_automation_health
 except Exception as _uia_import_exc:
@@ -407,6 +407,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(200, result)
             if path == "/capabilities/adapters":
                 result = save_adapter(data)
+                return self.reply(200, result)
+            if path == "/capabilities/openapi/import":
+                result = import_openapi(str(data.get("spec_url") or ""))
                 return self.reply(200, result)
             if path == "/capabilities/adapters/run":
                 result = run_adapter(str(data.get("adapter_id") or ""), data.get("confirmed") is True)
