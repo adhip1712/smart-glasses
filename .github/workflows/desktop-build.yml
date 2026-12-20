@@ -72,17 +72,25 @@ jobs:
         run: |
           $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
           $tag = "v$version"
+          $remoteTag = git ls-remote --tags origin "refs/tags/$tag"
+          if (-not $remoteTag) {
+            git tag $tag $env:GITHUB_SHA
+            git push origin $tag
+            if ($LASTEXITCODE -ne 0) { throw "Could not create and push version tag $tag." }
+          }
+          $tagCommit = (git rev-parse "$tag^{commit}").Trim()
+          if ($tagCommit -ne $env:GITHUB_SHA) { throw "Version tag $tag points to a different commit; bump desktop/package.json." }
           gh release view $tag --repo adhip1712/smart-glasses *> $null
           if ($LASTEXITCODE -eq 0) {
             $isDraft = gh release view $tag --repo adhip1712/smart-glasses --json isDraft --jq .isDraft
             if ($isDraft -ne "true") { throw "Release $tag is already published. Bump desktop/package.json before building another installer." }
             gh release upload $tag "release/Minin-Setup.exe" "release/latest.yml" --clobber --repo adhip1712/smart-glasses
           } else {
-            gh release create $tag "release/Minin-Setup.exe" "release/latest.yml" --draft --title "Minin $version" --target minin --repo adhip1712/smart-glasses
+            gh release create $tag "release/Minin-Setup.exe" "release/latest.yml" --draft --verify-tag --title "Minin $version" --repo adhip1712/smart-glasses
           }
           if ($LASTEXITCODE -ne 0) { throw "Could not stage verified Minin release $tag." }
-          $releaseUrl = gh release view $tag --repo adhip1712/smart-glasses --json url --jq .url
-          if ($releaseUrl -notmatch "/tag/$tag$") { throw "Release tag verification failed: $releaseUrl" }
+          $releaseTag = gh release view $tag --repo adhip1712/smart-glasses --json tagName --jq .tagName
+          if ($releaseTag -ne $tag) { throw "Release tag verification failed: expected $tag, received $releaseTag" }
 
       - name: Publish verified release
         working-directory: desktop

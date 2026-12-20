@@ -1,0 +1,60 @@
+name: Minin Frontend Dependency Security
+
+on:
+  push:
+    branches: [minin]
+    paths:
+      - "Frontend/package.json"
+      - ".github/workflows/dependency-security.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: minin-frontend-dependency-security
+  cancel-in-progress: false
+
+jobs:
+  audit-and-build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out Minin
+        uses: actions/checkout@v4
+        with:
+          ref: minin
+          persist-credentials: true
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: Frontend/package-lock.json
+
+      - name: Apply non-breaking dependency security fixes
+        working-directory: Frontend
+        run: npm audit fix --package-lock-only --ignore-scripts || true
+
+      - name: Commit updated lockfile when fixes are available
+        shell: bash
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Frontend/package-lock.json
+          if ! git diff --cached --quiet; then
+            git commit -m "Fix compatible frontend dependency advisories"
+            git push origin HEAD:minin
+          fi
+
+      - name: Install exact audited dependency tree
+        working-directory: Frontend
+        run: npm ci --include=dev --ignore-scripts
+
+      - name: Fail on unresolved high or critical advisories
+        working-directory: Frontend
+        run: npm audit --audit-level=high
+
+      - name: Verify production frontend build
+        working-directory: Frontend
+        run: npm run build

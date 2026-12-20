@@ -101,10 +101,21 @@ class CapabilityRuntimeTests(unittest.TestCase):
                 if target not in self.items: raise RuntimeError(1168)
                 del self.items[target]
         fake = FakeWinCred()
-        with patch.object(runtime, "_win_credential_manager", return_value=fake):
-            saved = runtime.save_api_credential("demo-weather", "secret-value", "header", "X-API-Key")
-            listed = runtime._read_api_credential("demo-weather")
-            summary = runtime.list_api_credentials()
+        with tempfile.TemporaryDirectory() as folder:
+            from pathlib import Path
+            adapters_path = Path(folder) / "adapters.json"
+            adapters_path.write_text('[{"id":"demo-weather"}]', encoding="utf-8")
+            with patch.object(runtime, "ADAPTERS_FILE", adapters_path), patch.object(runtime, "_win_credential_manager", return_value=fake):
+                saved = runtime.save_api_credential("demo-weather", "secret-value", "header", "X-API-Key")
+                listed = runtime._read_api_credential("demo-weather")
+                summary = runtime.list_api_credentials()
+                self.assertTrue(saved["stored"])
+                self.assertEqual(listed["secret"], "secret-value")
+                self.assertNotIn("secret-value", str(summary))
+                self.assertTrue(summary["credentials"][0]["has_credential"])
+                deleted = runtime.delete_api_credential("demo-weather")
+                self.assertTrue(deleted["deleted"])
+            return
             self.assertTrue(saved["stored"])
             self.assertEqual(listed["secret"], "secret-value")
             self.assertNotIn("secret-value", str(summary))
@@ -123,6 +134,44 @@ class CapabilityRuntimeTests(unittest.TestCase):
     def test_reject_invalid_credential_id(self):
         with self.assertRaises(runtime.CapabilityRuntimeError):
             runtime.save_api_credential("../bad", "secret")
+
+
+    @patch("capability_runtime._record_adapter_health")
+    @patch("capability_runtime._public_https_host", return_value=("api.example.com", "/"))
+    @patch("capability_runtime.urllib.request.build_opener")
+    def test_run_adapter_injects_local_bearer_without_echoing_it(self, opener_factory, _host, _health):
+        import json
+        import tempfile
+        from pathlib import Path
+        captured = {}
+        class FakeResponse:
+            status = 200
+            def __enter__(self): return self
+            def __exit__(self, *args): return False
+            def geturl(self): return "https://api.example.com/v1/status"
+            def read(self, size=-1): return b'{"ok":true}'
+        class FakeOpener:
+            def open(self, request, timeout=0):
+                captured["authorization"] = request.get_header("Authorization")
+                return FakeResponse()
+        opener_factory.return_value = FakeOpener()
+        adapter = {
+            "id": "demo-weather", "name": "Demo", "method": "GET",
+            "base_url": "https://api.example.com", "allowed_hosts": ["api.example.com"],
+            "path": "/v1/status", "params": {}, "response_format": "json",
+        }
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            adapters_file = root / "adapters.json"
+            adapters_file.write_text(json.dumps([adapter]), encoding="utf-8")
+            with patch.object(runtime, "ADAPTERS_FILE", adapters_file), \
+                 patch.object(runtime, "_read_api_credential", return_value={
+                     "auth_type": "bearer", "header_name": "Authorization", "secret": "never-return-this"
+                 }):
+                result = runtime.run_adapter("demo-weather", True)
+        self.assertEqual(captured["authorization"], "Bearer never-return-this")
+        self.assertTrue(result["success"])
+        self.assertNotIn("never-return-this", str(result))
 
 
 if __name__ == "__main__":
