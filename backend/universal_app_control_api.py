@@ -4,6 +4,7 @@ import json
 import re
 import sys
 from fastapi import APIRouter
+from starlette.concurrency import run_in_threadpool
 
 try:
     from backend.services.ai_integrity import evaluate_integrity
@@ -335,7 +336,7 @@ async def desktop_agent_plan(payload: dict):
             "integrity": integrity.to_dict(),
         }
     if groq is not None:
-        screen_text, screen_error = _read_integrity_screen_text(image_url)
+        screen_text, screen_error = await run_in_threadpool(_read_integrity_screen_text, image_url)
         if screen_error:
             return {"success": False, "error": screen_error}
         integrity_context["screen_text"] = screen_text or ""
@@ -407,14 +408,16 @@ async def desktop_agent_plan(payload: dict):
         "\nPREVIOUS ACTIONS: " + json.dumps(history[-8:], ensure_ascii=False)
     )
     try:
-        completion = groq.chat.completions.create(
-            model="qwen/qwen3.8-27b",
-            messages=[{"role": "user", "content": [
-                {"type": "text", "text": instruction},
-                {"type": "image_url", "image_url": {"url": image_url}},
-            ]}],
-            temperature=0,
-            max_tokens=450,
+        completion = await run_in_threadpool(
+            lambda: groq.chat.completions.create(
+                model="qwen/qwen3.8-27b",
+                messages=[{"role": "user", "content": [
+                    {"type": "text", "text": instruction},
+                    {"type": "image_url", "image_url": {"url": image_url}},
+                ]}],
+                temperature=0,
+                max_tokens=450,
+            )
         )
         raw = (completion.choices[0].message.content or "").strip()
         match = re.search(r"\{[\s\S]*\}", raw)
