@@ -24,7 +24,7 @@ jobs:
       - name: Check out Minin source
         uses: actions/checkout@v4
         with:
-          ref: minin
+          ref: ${{ github.sha }}
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
