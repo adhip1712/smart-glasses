@@ -71,7 +71,18 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
-          gh release create "v$version" "release/Minin-Setup.exe" "release/latest.yml" --draft --title "Minin $version" --target minin --repo adhip1712/smart-glasses
+          $tag = "v$version"
+          gh release view $tag --repo adhip1712/smart-glasses *> $null
+          if ($LASTEXITCODE -eq 0) {
+            $isDraft = gh release view $tag --repo adhip1712/smart-glasses --json isDraft --jq .isDraft
+            if ($isDraft -ne "true") { throw "Release $tag is already published. Bump desktop/package.json before building another installer." }
+            gh release upload $tag "release/Minin-Setup.exe" "release/latest.yml" --clobber --repo adhip1712/smart-glasses
+          } else {
+            gh release create $tag "release/Minin-Setup.exe" "release/latest.yml" --draft --title "Minin $version" --target minin --repo adhip1712/smart-glasses
+          }
+          if ($LASTEXITCODE -ne 0) { throw "Could not stage verified Minin release $tag." }
+          $releaseUrl = gh release view $tag --repo adhip1712/smart-glasses --json url --jq .url
+          if ($releaseUrl -notmatch "/tag/$tag$") { throw "Release tag verification failed: $releaseUrl" }
 
       - name: Publish verified release
         working-directory: desktop
@@ -80,4 +91,8 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
-          gh release edit "v$version" --draft=false --repo adhip1712/smart-glasses
+          $tag = "v$version"
+          $isDraft = gh release view $tag --repo adhip1712/smart-glasses --json isDraft --jq .isDraft
+          if ($LASTEXITCODE -ne 0 -or $isDraft -ne "true") { throw "Verified draft release $tag was not found; refusing to publish an unrelated release." }
+          gh release edit $tag --draft=false --repo adhip1712/smart-glasses
+          if ($LASTEXITCODE -ne 0) { throw "Could not publish verified Minin release $tag." }
