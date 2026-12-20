@@ -35,7 +35,7 @@ export default function CapabilityHub() {
   const [memoryKey, setMemoryKey] = useState('')
   const [memoryValue, setMemoryValue] = useState('')
   const [installQueue, setInstallQueue] = useState<{ request_id: number; status: string; capability: Candidate }[]>([])
-  const [runtimeInfo, setRuntimeInfo] = useState<{ runtime?: string; local_tools?: { id: string; description: string; available: boolean }[]; adapter_count?: number; pending_review_count?: number; monitoring?: { enabled?: boolean; interval_hours?: number } } | null>(null)
+  const [runtimeInfo, setRuntimeInfo] = useState<{ runtime?: string; local_tools?: { id: string; description: string; available: boolean }[]; adapter_count?: number; pending_review_count?: number; adapter_health?: Record<string, number>; monitoring?: { enabled?: boolean; interval_hours?: number } } | null>(null)
   const [adapters, setAdapters] = useState<SavedAdapter[]>([])
   const [adapterTarget, setAdapterTarget] = useState('')
   const [adapterKey, setAdapterKey] = useState('')
@@ -337,6 +337,7 @@ export default function CapabilityHub() {
         </div>
         {runtimeInfo ? <>
           <p className="font-mono text-[10px] text-emerald-100/70">{runtimeInfo.runtime} · {runtimeInfo.adapter_count || 0} local adapters · {runtimeInfo.pending_review_count || 0} review items</p>
+          <p className="font-mono text-[9px] text-white/45">Local adapter checks · {Object.entries(runtimeInfo.adapter_health || {}).map(([key, value]) => key + ": " + value).join(" · ")}</p>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="font-mono text-[10px] text-white/45">Automatic health checks · {runtimeInfo.monitoring?.enabled ? 'On (every 6 hours)' : 'Off'}</span>
             <button type="button" onClick={() => void toggleAutoMonitor()} className="font-mono text-[10px] text-emerald-200 underline">{runtimeInfo.monitoring?.enabled ? 'Disable monitoring' : 'Enable 6-hour monitoring'}</button>
