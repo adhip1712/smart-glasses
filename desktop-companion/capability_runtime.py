@@ -214,6 +214,21 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
         raise CapabilityRuntimeError("Redirects are blocked. Configure the final API endpoint directly.")
 
 
+
+def _record_adapter_health(adapter_id: str, status: str, error: str = "") -> None:
+    adapters = _read_json(ADAPTERS_FILE, [])
+    if not isinstance(adapters, list):
+        return
+    for item in adapters:
+        if item.get("id") == adapter_id:
+            from datetime import datetime, timezone
+            item["last_health"] = status
+            item["last_checked_at"] = datetime.now(timezone.utc).isoformat()
+            item["last_error"] = error[:300]
+            break
+    _atomic_json(ADAPTERS_FILE, adapters)
+
+
 def run_adapter(adapter_id: str, confirmed: bool) -> dict[str, Any]:
     if confirmed is not True:
         raise CapabilityRuntimeError("Confirm this read-only adapter request before running it.")
@@ -246,9 +261,11 @@ def run_adapter(adapter_id: str, confirmed: bool) -> dict[str, Any]:
                     raise CapabilityRuntimeError("The API did not return valid JSON.") from exc
             else:
                 output = text[:20000]
+            _record_adapter_health(adapter_id, "healthy")
             return {"success": True, "adapter_id": adapter_id, "status_code": response.status,
                     "result": output, "verified_origin": host}
     except urllib.error.HTTPError as exc:
+        _record_adapter_health(adapter_id, "failed", "HTTP " + str(exc.code))
         return {"success": False, "adapter_id": adapter_id, "status_code": exc.code,
                 "error": "The API returned an HTTP error."}
     except urllib.error.URLError as exc:
