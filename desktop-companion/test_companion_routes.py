@@ -130,32 +130,37 @@ class WebsiteInspectRouteTests(unittest.TestCase):
         hover.assert_called_once_with("123", 0.5, 0.3)
 
 
-    def test_browser_inspect_uses_active_chrome_when_playwright_is_idle(self):
-        expected = {"success": True, "window_id": "123", "title": "Chess.com - Google Chrome", "controls": []}
-        with patch.object(companion, "browser_session_status", return_value={"connected": False}), \
-             patch.object(companion, "inspect_active_website", return_value=expected) as inspect:
-            status, result = self.request("GET", "/browser/inspect")
-        self.assertEqual(status, 200)
-        self.assertEqual(result["automation_mode"], "windows_uia")
-        self.assertEqual(result["window_id"], "123")
-        inspect.assert_called_once_with()
-
-    def test_browser_inspect_uses_playwright_only_for_managed_session(self):
+    def test_browser_inspect_starts_managed_playwright_when_idle(self):
         expected = {"success": True, "url": "https://example.com", "controls": []}
-        with patch.object(companion, "browser_session_status", return_value={"connected": True}), \
+        with patch.object(companion, "browser_session_status", return_value={"connected": True}) as session, \
              patch.object(companion, "inspect_browser_page", return_value=expected) as inspect:
             status, result = self.request("GET", "/browser/inspect")
         self.assertEqual(status, 200)
         self.assertEqual(result["automation_mode"], "playwright")
+        self.assertEqual(result["message"], "Connected to Minin's managed Playwright browser.")
+        session.assert_called_once_with(allow_launch=True)
         inspect.assert_called_once_with()
 
-    def test_browser_inspect_reports_inactive_non_browser_window_as_conflict(self):
-        expected = {"success": False, "error": "The active window is not an inspectable browser window."}
-        with patch.object(companion, "browser_session_status", return_value={"connected": False}), \
-             patch.object(companion, "inspect_active_website", return_value=expected):
+    def test_browser_inspect_uses_existing_managed_playwright_session(self):
+        expected = {"success": True, "url": "https://example.com", "controls": []}
+        with patch.object(companion, "browser_session_status", return_value={"connected": True}) as session, \
+             patch.object(companion, "inspect_browser_page", return_value=expected) as inspect:
             status, result = self.request("GET", "/browser/inspect")
-        self.assertEqual(status, 409)
+        self.assertEqual(status, 200)
+        self.assertEqual(result["automation_mode"], "playwright")
+        session.assert_called_once_with(allow_launch=True)
+        inspect.assert_called_once_with()
+
+    def test_browser_inspect_reports_managed_browser_start_failure(self):
+        expected = {"connected": False, "error": "Managed browser could not start."}
+        with patch.object(companion, "browser_session_status", return_value=expected) as session, \
+             patch.object(companion, "inspect_browser_page") as inspect:
+            status, result = self.request("GET", "/browser/inspect")
+        self.assertEqual(status, 503)
         self.assertFalse(result["success"])
+        self.assertEqual(result["error"], "Managed browser could not start.")
+        session.assert_called_once_with(allow_launch=True)
+        inspect.assert_not_called()
 
 
 class FakeTab:
