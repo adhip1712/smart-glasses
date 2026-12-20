@@ -542,7 +542,7 @@ def activate_browser_tab(domain, activity=None, window_id=None, profile_director
     if not host or "." not in host:
         raise ValueError("Provide a valid website domain.")
     windows = _windows()
-    if profile_directory and not (window_id is not None and str(window_id).strip()):
+    if profile_directory:
         import psutil
         expected_profile = str(profile_directory).strip().casefold()
         profile_windows = []
@@ -553,8 +553,8 @@ def activate_browser_tab(domain, activity=None, window_id=None, profile_director
                     argument.split("=", 1)[1] for argument in arguments
                     if argument.startswith("--profile-directory=")
                 ]
-                # Do not guess when Chrome's process does not expose the requested profile.
-                # The launch path supplies an exact window handle whenever possible.
+                # Always verify the selected profile, even when a saved HWND is
+                # supplied. Windows can recycle handles after Chrome restarts.
                 if expected_profile in profile_args:
                     profile_windows.append(candidate)
             except Exception:
