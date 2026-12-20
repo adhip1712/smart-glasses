@@ -782,3 +782,217 @@ def update_local_install_status(request_id: int, payload: CapabilityInstallStatu
                 "note": "This records the local agent's result; it does not execute software on the cloud server."}
     finally:
         db.close()
+
+
+# ---------------------------------------------------------------------------
+# Declarative adapter registry, health monitoring and rollback metadata.
+# Adapters are GET-only specifications; the desktop runtime enforces network
+# isolation and does not load or execute third-party source code.
+# ---------------------------------------------------------------------------
+
+class CapabilityAdapter(Base):
+    __tablename__ = "minin_capability_adapters"
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(String(64), nullable=False, index=True)
+    capability_id = Column(Integer, nullable=False, index=True)
+    adapter_key = Column(String(80), nullable=False, index=True)
+    name = Column(String(100), nullable=False)
+    definition_json = Column(Text, nullable=False)
+    previous_definition_json = Column(Text, nullable=False, default="")
+    version = Column(Integer, nullable=False, default=1)
+    status = Column(String(30), nullable=False, default="active", index=True)
+    health_status = Column(String(30), nullable=False, default="unknown")
+    last_health_at = Column(DateTime, nullable=True)
+    last_error = Column(String(500), nullable=False, default="")
+    created_at = Column(DateTime, nullable=False, default=datetime.utcnow)
+    updated_at = Column(DateTime, nullable=False, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+
+class CapabilityAdapterWrite(BaseModel):
+    adapter_key: str = Field(pattern="^[a-z0-9][a-z0-9_-]{1,79}$")
+    name: str = Field(min_length=1, max_length=100)
+    base_url: str = Field(min_length=9, max_length=500)
+    allowed_hosts: list[str] = Field(min_length=1, max_length=1)
+    path: str = Field(default="/", min_length=1, max_length=500)
+    params: dict[str, str] = Field(default_factory=dict)
+    response_format: str = Field(default="json", pattern="^(json|text)$")
+    method: str = Field(default="GET", pattern="^(GET|get)$")
+
+
+class CapabilityHealthReport(BaseModel):
+    status: str = Field(pattern="^(healthy|degraded|failed)$")
+    message: str = Field(default="", max_length=500)
+
+
+def _adapter_definition(payload: CapabilityAdapterWrite) -> dict[str, Any]:
+    parsed = urlparse(payload.base_url.strip())
+    if parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password:
+        raise HTTPException(status_code=422, detail="Adapter endpoints must use HTTPS without embedded credentials.")
+    if parsed.port not in (None, 443) or parsed.query or parsed.fragment:
+        raise HTTPException(status_code=422, detail="Use a standard HTTPS base URL without query or fragment.")
+    host = parsed.hostname.casefold()
+    if host not in {item.strip().casefold() for item in payload.allowed_hosts}:
+        raise HTTPException(status_code=422, detail="The exact API hostname must be listed in allowed_hosts.")
+    if not payload.path.startswith("/") or payload.path.startswith("//") or ".." in payload.path.split("/"):
+        raise HTTPException(status_code=422, detail="Adapter path must be a safe path on the configured host.")
+    if len(payload.params) > 20 or any(not key or len(key) > 80 or len(value) > 500 for key, value in payload.params.items()):
+        raise HTTPException(status_code=422, detail="Adapter query parameters exceed the allowed limits.")
+    return {
+        "id": payload.adapter_key,
+        "name": payload.name.strip(),
+        "method": "GET",
+        "base_url": payload.base_url.rstrip("/"),
+        "allowed_hosts": [host],
+        "path": payload.path,
+        "params": payload.params,
+        "response_format": payload.response_format,
+        "runtime": "minin-declarative-local-v1",
+        "permissions": ["read_public_data"],
+    }
+
+
+def _adapter_json(row: CapabilityAdapter) -> dict[str, Any]:
+    return {
+        "id": row.id,
+        "capability_id": row.capability_id,
+        "adapter_key": row.adapter_key,
+        "name": row.name,
+        "definition": _json_value(row.definition_json, {}),
+        "version": row.version,
+        "status": row.status,
+        "health_status": row.health_status,
+        "last_health_at": row.last_health_at.isoformat() if row.last_health_at else None,
+        "last_error": row.last_error,
+        "updated_at": row.updated_at.isoformat() if row.updated_at else None,
+        "rollback_available": bool(row.previous_definition_json),
+    }
+
+
+@router.get("/adapters")
+def list_capability_adapters(request: Request):
+    user_id = _user_id(request)
+    db = SessionLocal()
+    try:
+        rows = db.query(CapabilityAdapter).filter_by(user_id=user_id).order_by(CapabilityAdapter.updated_at.desc()).limit(200).all()
+        return {"adapters": [_adapter_json(row) for row in rows]}
+    finally:
+        db.close()
+
+
+@router.post("/registry/{capability_id}/adapter")
+def create_or_update_capability_adapter(capability_id: int, payload: CapabilityAdapterWrite, request: Request):
+    user_id = _user_id(request)
+    definition = _adapter_definition(payload)
+    db = SessionLocal()
+    try:
+        capability = db.query(CapabilityRecord).filter_by(id=capability_id, user_id=user_id).first()
+        if not capability:
+            raise HTTPException(status_code=404, detail="Capability not found.")
+        if capability.status != "approved":
+            raise HTTPException(status_code=409, detail="Approve the capability before configuring an adapter.")
+        permission = db.query(CapabilityPermission).filter_by(user_id=user_id, capability_id=capability_id).first()
+        if "read_public_data" not in _permission_json(permission):
+            raise HTTPException(status_code=403, detail="Grant read_public_data permission before configuring this adapter.")
+        row = db.query(CapabilityAdapter).filter_by(
+            user_id=user_id, capability_id=capability_id, adapter_key=payload.adapter_key
+        ).first()
+        if row:
+            row.previous_definition_json = row.definition_json
+            row.definition_json = json.dumps(definition, ensure_ascii=False)
+            row.name = payload.name.strip()
+            row.version += 1
+            row.status = "active"
+            row.health_status = "unknown"
+            row.last_error = ""
+        else:
+            row = CapabilityAdapter(
+                user_id=user_id, capability_id=capability_id, adapter_key=payload.adapter_key,
+                name=payload.name.strip(), definition_json=json.dumps(definition, ensure_ascii=False),
+                version=1, status="active", health_status="unknown",
+            )
+            db.add(row)
+        db.flush()
+        _event(db, user_id, capability_id, "adapter_configured", {"adapter_key": payload.adapter_key, "version": row.version})
+        db.commit()
+        db.refresh(row)
+        return {"adapter": _adapter_json(row), "execution_enabled": False,
+                "note": "Saved a declarative GET-only adapter. Sync it to Minin Desktop and explicitly run a test to verify it."}
+    finally:
+        db.close()
+
+
+@router.post("/adapters/{adapter_id}/health")
+def report_capability_adapter_health(adapter_id: int, payload: CapabilityHealthReport, request: Request):
+    user_id = _user_id(request)
+    db = SessionLocal()
+    try:
+        row = db.query(CapabilityAdapter).filter_by(id=adapter_id, user_id=user_id).first()
+        if not row:
+            raise HTTPException(status_code=404, detail="Adapter not found.")
+        row.health_status = payload.status
+        row.last_health_at = datetime.utcnow()
+        row.last_error = payload.message.strip() if payload.status != "healthy" else ""
+        _event(db, user_id, row.capability_id, "adapter_health_reported",
+               {"adapter_id": adapter_id, "status": payload.status, "message": payload.message[:200]})
+        db.commit()
+        return {"adapter": _adapter_json(row)}
+    finally:
+        db.close()
+
+
+@router.post("/adapters/{adapter_id}/rollback")
+def rollback_capability_adapter(adapter_id: int, request: Request):
+    user_id = _user_id(request)
+    db = SessionLocal()
+    try:
+        row = db.query(CapabilityAdapter).filter_by(id=adapter_id, user_id=user_id).first()
+        if not row:
+            raise HTTPException(status_code=404, detail="Adapter not found.")
+        if not row.previous_definition_json:
+            raise HTTPException(status_code=409, detail="No previous adapter version is available.")
+        current = row.definition_json
+        row.definition_json = row.previous_definition_json
+        row.previous_definition_json = current
+        row.version += 1
+        row.status = "active"
+        row.health_status = "unknown"
+        row.last_error = ""
+        _event(db, user_id, row.capability_id, "adapter_rolled_back", {"adapter_id": adapter_id, "version": row.version})
+        db.commit()
+        db.refresh(row)
+        return {"adapter": _adapter_json(row), "note": "Previous declarative adapter configuration restored. Re-test it on Minin Desktop."}
+    finally:
+        db.close()
+
+
+@router.post("/adapters/{adapter_id}/disable")
+def disable_capability_adapter(adapter_id: int, request: Request):
+    user_id = _user_id(request)
+    db = SessionLocal()
+    try:
+        row = db.query(CapabilityAdapter).filter_by(id=adapter_id, user_id=user_id).first()
+        if not row:
+            raise HTTPException(status_code=404, detail="Adapter not found.")
+        row.status = "disabled"
+        _event(db, user_id, row.capability_id, "adapter_disabled", {"adapter_id": adapter_id})
+        db.commit()
+        return {"adapter": _adapter_json(row)}
+    finally:
+        db.close()
+
+
+@router.get("/monitoring")
+def get_capability_monitoring(request: Request):
+    user_id = _user_id(request)
+    db = SessionLocal()
+    try:
+        rows = db.query(CapabilityAdapter).filter_by(user_id=user_id).all()
+        counts = {"healthy": 0, "degraded": 0, "failed": 0, "unknown": 0, "disabled": 0}
+        for row in rows:
+            if row.status == "disabled":
+                counts["disabled"] += 1
+            else:
+                counts[row.health_status if row.health_status in counts else "unknown"] += 1
+        return {"total": len(rows), "counts": counts, "adapters": [_adapter_json(row) for row in rows]}
+    finally:
+        db.close()
