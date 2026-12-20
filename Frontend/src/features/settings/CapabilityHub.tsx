@@ -35,7 +35,7 @@ export default function CapabilityHub() {
   const [memoryKey, setMemoryKey] = useState('')
   const [memoryValue, setMemoryValue] = useState('')
   const [installQueue, setInstallQueue] = useState<{ request_id: number; status: string; capability: Candidate }[]>([])
-  const [runtimeInfo, setRuntimeInfo] = useState<{ runtime?: string; local_tools?: { id: string; description: string; available: boolean }[]; adapter_count?: number; pending_review_count?: number } | null>(null)
+  const [runtimeInfo, setRuntimeInfo] = useState<{ runtime?: string; local_tools?: { id: string; description: string; available: boolean }[]; adapter_count?: number; pending_review_count?: number; monitoring?: { enabled?: boolean; interval_hours?: number } } | null>(null)
   const [adapters, setAdapters] = useState<SavedAdapter[]>([])
   const [adapterTarget, setAdapterTarget] = useState('')
   const [adapterKey, setAdapterKey] = useState('')
@@ -161,6 +161,15 @@ export default function CapabilityHub() {
       setRuntimeInfo(data)
       setStatus('Minin local capability runtime connected.')
     } catch (error) { setStatus(error instanceof Error ? error.message : 'Could not connect to Minin Desktop.') }
+  }
+
+  const toggleAutoMonitor = async () => {
+    try {
+      const enabled = !runtimeInfo?.monitoring?.enabled
+      const data = await companionRequest<{ enabled?: boolean }>('/capabilities/monitoring', 'POST', { enabled })
+      setRuntimeInfo(current => current ? { ...current, monitoring: { ...current.monitoring, enabled: Boolean(data.enabled), interval_hours: 6 } } : current)
+      setStatus(enabled ? 'Automatic local health checks enabled. Minin will test configured GET adapters every six hours.' : 'Automatic local health checks disabled.')
+    } catch (error) { setStatus(error instanceof Error ? error.message : 'Could not update monitoring setting.') }
   }
 
   const syncLocalQueue = async () => {
@@ -322,6 +331,20 @@ export default function CapabilityHub() {
         </div>)}
       </div>
 
+      <div className="space-y-2 rounded-lg border border-white/10 p-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="font-mono text-[10px] uppercase tracking-widest text-white/40">Minin Desktop capability runtime</div>
+          <button type="button" onClick={() => void checkLocalRuntime()} className="font-mono text-[10px] text-emerald-200 underline">Check desktop</button>
+        </div>
+        {runtimeInfo ? <>
+          <p className="font-mono text-[10px] text-emerald-100/70">{runtimeInfo.runtime} · {runtimeInfo.adapter_count || 0} local adapters · {runtimeInfo.pending_review_count || 0} review items</p>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="font-mono text-[10px] text-white/45">Automatic health checks · {runtimeInfo.monitoring?.enabled ? 'On (every 6 hours)' : 'Off'}</span>
+            <button type="button" onClick={() => void toggleAutoMonitor()} className="font-mono text-[10px] text-emerald-200 underline">{runtimeInfo.monitoring?.enabled ? 'Disable monitoring' : 'Enable 6-hour monitoring'}</button>
+          </div>
+          <div className="flex flex-wrap gap-2">{(runtimeInfo.local_tools || []).map(tool => <span key={tool.id} className="rounded border border-white/10 px-2 py-1 font-mono text-[9px] text-white/55">{tool.id}: {tool.available ? 'available' : 'not installed'}</span>)}</div>
+        </> : <p className="font-mono text-[10px] text-white/35">Connect to Minin Desktop to inspect local tools and enable opt-in health monitoring.</p>}
+      </div>
       <div className="space-y-2 rounded-lg border border-white/10 p-3">
         <div className="font-mono text-[10px] uppercase tracking-widest text-white/40">Automatic OpenAPI adapter builder</div>
         <p className="font-mono text-[9px] text-white/35">Import a public HTTPS OpenAPI JSON document. Minin generates declarative GET operations only; authenticated or write operations are skipped.</p>
