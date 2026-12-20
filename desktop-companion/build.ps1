@@ -11,7 +11,7 @@ python -m pip install --upgrade -r .\requirements-build.txt
 if ($LASTEXITCODE -ne 0) { throw "Dependency installation failed." }
 
 Write-Host "Running companion tests..."
-python -m unittest test_task_engine test_browser_engine test_agent_artifacts
+python -m unittest test_task_engine test_browser_engine test_agent_artifacts test_capability_runtime
 if ($LASTEXITCODE -ne 0) { throw "Companion tests failed; installer was not built." }
 
 Write-Host "Compiling Python modules..."
