@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { apiFetch, readJson } from '../../services/api'
 
 type Candidate = {
-  id: string
+  id: string | number
   source: string
   external_id: string
   title: string
@@ -109,6 +109,7 @@ export default function CapabilityHub() {
           className="rounded-lg border border-white/15 bg-[#10291b] px-3 py-2 font-mono text-xs text-white">
           <option value="all">All sources</option>
           <option value="github">GitHub</option>
+          <option value="local_tools">Local Tools (no API key)</option>
           <option value="npm">npm</option>
           <option value="huggingface">Hugging Face</option>
           <option value="mcp">MCP Registry</option>
