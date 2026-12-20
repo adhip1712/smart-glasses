@@ -31,8 +31,8 @@ SOURCES = [
     {"id": "huggingface", "name": "Hugging Face", "kind": "models", "mode": "live_search", "url": "https://huggingface.co/models", "description": "Open and hosted machine-learning models."},
     {"id": "mcp", "name": "MCP Registry", "kind": "servers", "mode": "live_search", "url": "https://registry.modelcontextprotocol.io", "description": "Model Context Protocol servers and tools."},
     {"id": "docker", "name": "Docker Hub", "kind": "containers", "mode": "live_search", "url": "https://hub.docker.com", "description": "Packaged tools and services."},
-    {"id": "apis_io", "name": "APIs.io", "kind": "api_catalogue", "mode": "catalogue_link", "url": "https://apis.io", "description": "API discovery catalogue; open its directory to inspect listings."},
-    {"id": "postman", "name": "Postman API Network", "kind": "api_catalogue", "mode": "catalogue_link", "url": "https://www.postman.com/explore", "description": "Public API collections; publisher and credential requirements must be checked."},
+    {"id": "apis_io", "name": "APIs.io", "kind": "api_catalogue", "mode": "live_search", "url": "https://apis.io", "description": "API discovery catalogue; open its directory to inspect listings."},
+    {"id": "postman", "name": "Postman API Network", "kind": "api_catalogue", "mode": "live_search", "url": "https://www.postman.com/explore", "description": "Public API collections; publisher and credential requirements must be checked."},
     {"id": "pypi", "name": "PyPI", "kind": "python_packages", "mode": "catalogue_link", "url": "https://pypi.org", "description": "Python packages. Search results are linked to the official package index."},
     {"id": "openvsx", "name": "Open VSX", "kind": "extensions", "mode": "catalogue_link", "url": "https://open-vsx.org", "description": "Editor extensions and developer tools."},
 ]
@@ -139,6 +139,61 @@ def _search_local_tools(q: str):
                                       install_requires_review=True))
     return matches
 
+async def _search_apis_io(client: httpx.AsyncClient, q: str):
+    response = await client.get("https://apis.io/api/v1/search",
+                                params={"q": q, "return": "apis", "limit": 10})
+    response.raise_for_status()
+    payload = response.json()
+    items = payload.get("data", []) if isinstance(payload, dict) else []
+    results = []
+    for item in items:
+        aid = str(item.get("aid") or "")
+        if not aid:
+            continue
+        provider = item.get("provider_name") or item.get("provider_slug") or ""
+        api_name = item.get("name") or aid
+        detail_url = "https://apis.io/api/v1/apis/" + quote(aid, safe=":")
+        results.append(_normalize("apis_io", aid, api_name, detail_url,
+            item.get("description") or item.get("overview") or "", "api",
+            provider=provider, tags=item.get("tags") or [],
+            artifacts=[{"type": p.get("type"), "url": p.get("url")} for p in (item.get("properties") or [])[:8]
+                       if isinstance(p, dict) and p.get("url")]))
+    return results
+
+async def _search_postman(client: httpx.AsyncClient, q: str):
+    # Postman documents this endpoint as public-resource search without a key;
+    # authenticated searches may return additional resources.
+    response = await client.post("https://api.getpostman.com/search",
+        json={"query": q},
+        headers={"Accept": "application/json", "Content-Type": "application/json"})
+    response.raise_for_status()
+    payload = response.json()
+    raw = []
+    if isinstance(payload, dict):
+        for key in ("results", "items", "collections", "apis", "workspaces", "data"):
+            value = payload.get(key)
+            if isinstance(value, list):
+                raw.extend(value)
+            elif isinstance(value, dict):
+                raw.extend(value.get("results", []) if isinstance(value.get("results"), list) else [])
+    results = []
+    seen = set()
+    for item in raw:
+        if not isinstance(item, dict):
+            continue
+        name = str(item.get("name") or item.get("title") or "")
+        external_id = str(item.get("uid") or item.get("id") or item.get("slug") or name)
+        if not name or not external_id or external_id in seen:
+            continue
+        seen.add(external_id)
+        url = item.get("url") or item.get("href") or item.get("public_url") or "https://www.postman.com/explore"
+        if not str(url).startswith("https://www.postman.com/") and not str(url).startswith("https://postman.com/"):
+            url = "https://www.postman.com/explore"
+        results.append(_normalize("postman", external_id, name, str(url),
+            item.get("description") or "", str(item.get("type") or "collection").lower(),
+            owner=item.get("owner") or item.get("publisher"), visibility=item.get("visibility") or "public"))
+    return results[:10]
+
 async def _search_github(client: httpx.AsyncClient, q: str):
     response = await client.get("https://api.github.com/search/repositories",
         params={"q": q + " archived:false", "sort": "stars", "order": "desc", "per_page": 10},
@@ -217,9 +272,10 @@ async def search_capabilities(request: Request, q: str = Query(min_length=2, max
     unknown = selected - set(SOURCES_BY_ID)
     if unknown:
         raise HTTPException(status_code=422, detail="Unknown sources: " + ", ".join(sorted(unknown)))
-    live = selected & {"github", "npm", "huggingface", "mcp", "docker"}
+    live = selected & {"github", "npm", "huggingface", "mcp", "docker", "apis_io", "postman"}
     handlers = {"github": _search_github, "npm": _search_npm, "huggingface": _search_huggingface,
-                "mcp": _search_mcp, "docker": _search_docker}
+                "mcp": _search_mcp, "docker": _search_docker,
+                "apis_io": _search_apis_io, "postman": _search_postman}
     results: list[dict[str, Any]] = _search_local_tools(query) if "local_tools" in selected else []
     errors: dict[str, str] = {}
     async with httpx.AsyncClient(timeout=httpx.Timeout(9.0, connect=4.0),
@@ -239,7 +295,7 @@ async def search_capabilities(request: Request, q: str = Query(min_length=2, max
         "pypi": "https://pypi.org/search/?q=" + quote(query),
         "openvsx": "https://open-vsx.org/?query=" + quote(query),
     }
-    for source in selected & {"apis_io", "postman", "pypi", "openvsx"}:
+    for source in selected & {"pypi", "openvsx"}:
         meta = SOURCES_BY_ID[source]
         search_url = catalogue_search_urls[source]
         results.append(_normalize(source, query, f"Search {meta['name']} for {query}",
