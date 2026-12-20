@@ -27,7 +27,7 @@ import httpx
 
 CAMERA_REQUEST_TIMEOUT = 6.0
 DEFAULT_OPENAI_VISION_MODEL = "gpt-4o-mini"
-DEFAULT_GROQ_VISION_MODEL = "meta-llama/llama-4-scout-17b-16e-instruct"
+DEFAULT_GROQ_VISION_MODEL = "qwen/qwen3.8-27b"
 
 _lock = threading.Lock()
 _detector: Any = None
