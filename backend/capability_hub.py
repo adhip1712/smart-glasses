@@ -93,7 +93,7 @@ def _safe_url(value: str) -> str:
     parsed = urlparse(value.strip())
     allowed = {"github.com", "www.npmjs.com", "npmjs.com", "huggingface.co",
                "registry.modelcontextprotocol.io", "modelcontextprotocol.io",
-               "hub.docker.com", "apis.io", "www.postman.com", "postman.com",
+               "hub.docker.com", "gitlab.com", "www.nuget.org", "apis.io", "www.postman.com", "postman.com",
                "pypi.org", "open-vsx.org"}
     if parsed.scheme != "https" or parsed.hostname not in allowed:
         raise HTTPException(status_code=422, detail="Only HTTPS links from supported capability catalogues can be registered.")
@@ -214,7 +214,7 @@ async def _search_nuget(client: httpx.AsyncClient, q: str):
                                 params={"q": q, "take": 10, "prerelease": "false"})
     response.raise_for_status()
     return [_normalize("nuget", x.get("id", ""), x.get("id", ""),
-        x.get("projectUrl") or "https://www.nuget.org", x.get("description") or "", "package",
+        x.get("projectUrl") or "https://www.nuget.org/packages/" + str(x.get("id", "")), x.get("description") or "", "package",
         version=x.get("version"), downloads=x.get("totalDownloads", 0))
         for x in response.json().get("data", []) if x.get("id")]
 
