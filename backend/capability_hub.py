@@ -1,0 +1,307 @@
+"""Minin Universal Capability Hub.
+
+Discovery is metadata-only: remote projects are never downloaded or executed by
+this service. Candidates enter a review registry; approval records permission to
+use a capability but does not install or execute third-party code.
+"""
+from __future__ import annotations
+
+import json
+import re
+from datetime import datetime
+from typing import Any
+from urllib.parse import quote, urlparse
+
+import httpx
+from fastapi import APIRouter, HTTPException, Query, Request
+from pydantic import BaseModel, Field
+from sqlalchemy import Column, DateTime, Integer, String, Text
+
+try:
+    from backend.database import Base, SessionLocal
+except ImportError:  # pragma: no cover
+    from database import Base, SessionLocal
+
+router = APIRouter(prefix="/api/capabilities", tags=["capability ecosystem"])
+
+SOURCES = [
+    {"id": "github", "name": "GitHub", "kind": "repositories", "mode": "live_search", "url": "https://github.com", "description": "Open-source libraries, engines, plugins, SDKs and projects."},
+    {"id": "npm", "name": "npm", "kind": "packages", "mode": "live_search", "url": "https://www.npmjs.com", "description": "JavaScript and TypeScript packages."},
+    {"id": "huggingface", "name": "Hugging Face", "kind": "models", "mode": "live_search", "url": "https://huggingface.co/models", "description": "Open and hosted machine-learning models."},
+    {"id": "mcp", "name": "MCP Registry", "kind": "servers", "mode": "live_search", "url": "https://registry.modelcontextprotocol.io", "description": "Model Context Protocol servers and tools."},
+    {"id": "docker", "name": "Docker Hub", "kind": "containers", "mode": "live_search", "url": "https://hub.docker.com", "description": "Packaged tools and services."},
+    {"id": "apis_io", "name": "APIs.io", "kind": "api_catalogue", "mode": "catalogue_link", "url": "https://apis.io", "description": "API discovery catalogue; open its directory to inspect listings."},
+    {"id": "postman", "name": "Postman API Network", "kind": "api_catalogue", "mode": "catalogue_link", "url": "https://www.postman.com/explore", "description": "Public API collections; publisher and credential requirements must be checked."},
+    {"id": "pypi", "name": "PyPI", "kind": "python_packages", "mode": "catalogue_link", "url": "https://pypi.org", "description": "Python packages. Search results are linked to the official package index."},
+    {"id": "openvsx", "name": "Open VSX", "kind": "extensions", "mode": "catalogue_link", "url": "https://open-vsx.org", "description": "Editor extensions and developer tools."},
+]
+
+class CapabilityRecord(Base):
+    __tablename__ = "minin_capability_registry"
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(String(64), nullable=False, index=True)
+    source = Column(String(40), nullable=False, index=True)
+    external_id = Column(String(300), nullable=False)
+    title = Column(String(240), nullable=False)
+    url = Column(String(1000), nullable=False)
+    description = Column(Text, nullable=False, default="")
+    kind = Column(String(60), nullable=False, default="tool")
+    status = Column(String(30), nullable=False, default="pending_review", index=True)
+    metadata_json = Column(Text, nullable=False, default="{}")
+    created_at = Column(DateTime, nullable=False, default=datetime.utcnow)
+    updated_at = Column(DateTime, nullable=False, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+class CapabilityEvent(Base):
+    __tablename__ = "minin_capability_events"
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(String(64), nullable=False, index=True)
+    capability_id = Column(Integer, nullable=True, index=True)
+    action = Column(String(40), nullable=False)
+    detail = Column(Text, nullable=False, default="{}")
+    created_at = Column(DateTime, nullable=False, default=datetime.utcnow)
+
+class CapabilityAdd(BaseModel):
+    source: str = Field(min_length=1, max_length=40)
+    external_id: str = Field(min_length=1, max_length=300)
+    title: str = Field(min_length=1, max_length=240)
+    url: str = Field(min_length=8, max_length=1000)
+    description: str = Field(default="", max_length=4000)
+    kind: str = Field(default="tool", max_length=60)
+    metadata: dict[str, Any] = Field(default_factory=dict)
+
+class CapabilityStatus(BaseModel):
+    status: str = Field(pattern="^(approved|rejected|disabled)$")
+
+class BuildPlanRequest(BaseModel):
+    request: str = Field(min_length=3, max_length=500)
+    candidate: dict[str, Any] = Field(default_factory=dict)
+
+def _user_id(request: Request) -> str:
+    user = getattr(request.state, "auth_user", None)
+    if not user:
+        raise HTTPException(status_code=401, detail="Sign in to manage Minin capabilities.")
+    return str(user.id)
+
+def _safe_url(value: str) -> str:
+    parsed = urlparse(value.strip())
+    allowed = {"github.com", "www.npmjs.com", "npmjs.com", "huggingface.co",
+               "registry.modelcontextprotocol.io", "modelcontextprotocol.io",
+               "hub.docker.com", "apis.io", "www.postman.com", "postman.com",
+               "pypi.org", "open-vsx.org"}
+    if parsed.scheme != "https" or parsed.hostname not in allowed:
+        raise HTTPException(status_code=422, detail="Only HTTPS links from supported capability catalogues can be registered.")
+    return value.strip()
+
+def _event(db, user_id: str, capability_id: int | None, action: str, detail: dict[str, Any] | None = None):
+    db.add(CapabilityEvent(user_id=user_id, capability_id=capability_id, action=action,
+                           detail=json.dumps(detail or {}, ensure_ascii=False)[:4000]))
+
+def _record_json(row: CapabilityRecord) -> dict[str, Any]:
+    try:
+        metadata = json.loads(row.metadata_json or "{}")
+    except (TypeError, ValueError):
+        metadata = {}
+    return {"id": row.id, "source": row.source, "external_id": row.external_id,
+            "title": row.title, "url": row.url, "description": row.description,
+            "kind": row.kind, "status": row.status, "metadata": metadata,
+            "created_at": row.created_at.isoformat() if row.created_at else None,
+            "updated_at": row.updated_at.isoformat() if row.updated_at else None}
+
+def _normalize(source: str, external_id: str, title: str, url: str,
+               description: str = "", kind: str = "tool", **extra) -> dict[str, Any]:
+    return {"id": f"{source}:{external_id}", "source": source, "external_id": str(external_id),
+            "title": str(title or "Untitled")[:240], "url": url, "description": str(description or "")[:1200],
+            "kind": kind, "metadata": extra}
+
+async def _search_github(client: httpx.AsyncClient, q: str):
+    response = await client.get("https://api.github.com/search/repositories",
+        params={"q": q + " archived:false", "sort": "stars", "order": "desc", "per_page": 10},
+        headers={"Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28"})
+    response.raise_for_status()
+    items = response.json().get("items", [])
+    return [_normalize("github", item.get("full_name") or item.get("id"),
+        item.get("full_name") or item.get("name"), item.get("html_url") or "",
+        item.get("description") or "", "repository",
+        stars=item.get("stargazers_count", 0), language=item.get("language"),
+        license=(item.get("license") or {}).get("spdx_id"),
+        updated_at=item.get("updated_at"), archived=item.get("archived", False))
+        for item in items if item.get("html_url")]
+
+async def _search_npm(client: httpx.AsyncClient, q: str):
+    response = await client.get("https://registry.npmjs.org/-/v1/search", params={"text": q, "size": 10})
+    response.raise_for_status()
+    return [_normalize("npm", (x.get("package") or {}).get("name", ""),
+        (x.get("package") or {}).get("name", ""), (x.get("package") or {}).get("links", {}).get("npm", ""),
+        (x.get("package") or {}).get("description", ""), "package",
+        version=(x.get("package") or {}).get("version"), publisher=(x.get("package") or {}).get("publisher", {}).get("username"))
+        for x in response.json().get("objects", []) if (x.get("package") or {}).get("name")]
+
+async def _search_huggingface(client: httpx.AsyncClient, q: str):
+    response = await client.get("https://huggingface.co/api/models", params={"search": q, "limit": 10, "sort": "downloads", "direction": -1})
+    response.raise_for_status()
+    return [_normalize("huggingface", x.get("id", ""), x.get("id", ""),
+        "https://huggingface.co/" + x.get("id", ""), "Hugging Face model",
+        "model", downloads=x.get("downloads", 0), likes=x.get("likes", 0), pipeline_tag=x.get("pipeline_tag"))
+        for x in response.json() if x.get("id")]
+
+async def _search_mcp(client: httpx.AsyncClient, q: str):
+    response = await client.get("https://registry.modelcontextprotocol.io/v0.1/servers",
+                                params={"search": q, "limit": 10})
+    response.raise_for_status()
+    payload = response.json()
+    servers = payload.get("servers", []) if isinstance(payload, dict) else []
+    results = []
+    for entry in servers:
+        item = entry.get("server", entry) if isinstance(entry, dict) else {}
+        name = item.get("name") or item.get("title") or ""
+        if not name:
+            continue
+        homepage = item.get("websiteUrl") or item.get("repository", {}).get("url") or "https://registry.modelcontextprotocol.io"
+        results.append(_normalize("mcp", name, name, homepage, item.get("description", ""),
+                                  "mcp_server", version=item.get("version")))
+    return results
+
+async def _search_docker(client: httpx.AsyncClient, q: str):
+    response = await client.get("https://hub.docker.com/v2/search/repositories/",
+                                params={"query": q, "page_size": 10})
+    response.raise_for_status()
+    return [_normalize("docker", str(x.get("repo_name", "")), x.get("repo_name", ""),
+        "https://hub.docker.com/r/" + str(x.get("repo_name", "")), x.get("short_description", ""),
+        "container", stars=x.get("star_count", 0), official=x.get("is_official", False))
+        for x in response.json().get("results", []) if x.get("repo_name")]
+
+@router.get("/catalogs")
+def list_catalogs(request: Request):
+    _user_id(request)
+    return {"sources": SOURCES, "policy": {
+        "discovery_only": True,
+        "remote_code_execution": False,
+        "approval_required_before_install": True,
+        "note": "Catalogue entries are untrusted metadata until reviewed. Approval does not execute or install code."
+    }}
+
+@router.get("/search")
+async def search_capabilities(request: Request, q: str = Query(min_length=2, max_length=120),
+                              sources: str = Query(default="all", max_length=200)):
+    _user_id(request)
+    query = re.sub(r"\s+", " ", q).strip()
+    if not query:
+        raise HTTPException(status_code=422, detail="Enter a capability to search for.")
+    selected = set(SOURCES_BY_ID) if sources == "all" else {x.strip() for x in sources.split(",") if x.strip()}
+    unknown = selected - set(SOURCES_BY_ID)
+    if unknown:
+        raise HTTPException(status_code=422, detail="Unknown sources: " + ", ".join(sorted(unknown)))
+    live = selected & {"github", "npm", "huggingface", "mcp", "docker"}
+    handlers = {"github": _search_github, "npm": _search_npm, "huggingface": _search_huggingface,
+                "mcp": _search_mcp, "docker": _search_docker}
+    results: list[dict[str, Any]] = []
+    errors: dict[str, str] = {}
+    async with httpx.AsyncClient(timeout=httpx.Timeout(9.0, connect=4.0),
+                                 headers={"User-Agent": "Minin-Capability-Discovery/1.0"}) as client:
+        tasks = {source: handlers[source](client, query) for source in live}
+        import asyncio
+        completed = await asyncio.gather(*tasks.values(), return_exceptions=True)
+        for source, outcome in zip(tasks.keys(), completed):
+            if isinstance(outcome, Exception):
+                errors[source] = "Search temporarily unavailable."
+            else:
+                results.extend(outcome)
+    # Catalogue-only sources remain visible and linkable; no undocumented API is assumed.
+    for source in selected & {"apis_io", "postman", "pypi", "openvsx"}:
+        meta = SOURCES_BY_ID[source]
+        results.append(_normalize(source, query, f"Search {meta['name']} for {query}",
+            meta["url"], meta["description"], "catalogue",
+            search_url=meta["url"] + ("?q=" + quote(query) if source in {"postman", "pypi", "openvsx"} else "")))
+    results.sort(key=lambda item: (item["source"] not in {"github", "huggingface"}, -int(item["metadata"].get("stars", item["metadata"].get("downloads", 0)) or 0)))
+    return {"query": query, "results": results[:60], "errors": errors,
+            "searched_sources": sorted(selected), "checked_at": datetime.utcnow().isoformat() + "Z"}
+
+SOURCES_BY_ID = {item["id"]: item for item in SOURCES}
+
+@router.get("/registry")
+def list_registry(request: Request):
+    user_id = _user_id(request)
+    db = SessionLocal()
+    try:
+        rows = db.query(CapabilityRecord).filter_by(user_id=user_id).order_by(CapabilityRecord.updated_at.desc()).limit(200).all()
+        return {"capabilities": [_record_json(row) for row in rows]}
+    finally:
+        db.close()
+
+@router.post("/registry")
+def add_to_registry(payload: CapabilityAdd, request: Request):
+    user_id = _user_id(request)
+    source = payload.source.strip().lower()
+    if source not in SOURCES_BY_ID:
+        raise HTTPException(status_code=422, detail="Unsupported discovery source.")
+    url = _safe_url(payload.url)
+    db = SessionLocal()
+    try:
+        existing = db.query(CapabilityRecord).filter_by(user_id=user_id, source=source, external_id=payload.external_id).first()
+        if existing:
+            return {"capability": _record_json(existing), "already_registered": True}
+        row = CapabilityRecord(user_id=user_id, source=source, external_id=payload.external_id,
+            title=payload.title.strip(), url=url, description=payload.description.strip(),
+            kind=payload.kind.strip().lower(), status="pending_review",
+            metadata_json=json.dumps(payload.metadata, ensure_ascii=False)[:12000])
+        db.add(row)
+        db.flush()
+        _event(db, user_id, row.id, "candidate_added", {"source": source})
+        db.commit()
+        db.refresh(row)
+        return {"capability": _record_json(row), "already_registered": False}
+    finally:
+        db.close()
+
+@router.patch("/registry/{capability_id}")
+def update_registry_status(capability_id: int, payload: CapabilityStatus, request: Request):
+    user_id = _user_id(request)
+    db = SessionLocal()
+    try:
+        row = db.query(CapabilityRecord).filter_by(id=capability_id, user_id=user_id).first()
+        if not row:
+            raise HTTPException(status_code=404, detail="Capability not found.")
+        row.status = payload.status
+        _event(db, user_id, row.id, "status_changed", {"status": payload.status})
+        db.commit()
+        db.refresh(row)
+        return {"capability": _record_json(row),
+                "execution_enabled": False,
+                "note": "Registry approval records review status only; it does not install or execute third-party code."}
+    finally:
+        db.close()
+
+@router.post("/builder/plan")
+def create_integration_plan(payload: BuildPlanRequest, request: Request):
+    _user_id(request)
+    candidate = payload.candidate or {}
+    source = str(candidate.get("source") or "unknown")
+    kind = str(candidate.get("kind") or "unknown")
+    return {
+        "request": payload.request,
+        "candidate": {"source": source, "kind": kind, "title": str(candidate.get("title") or "")[:240]},
+        "plan": [
+            {"step": 1, "name": "Verify provenance", "detail": "Confirm the canonical publisher, repository ownership and official project links."},
+            {"step": 2, "name": "Review license and terms", "detail": "Check redistribution, commercial-use, attribution and service terms."},
+            {"step": 3, "name": "Inspect dependencies", "detail": "Review dependency tree, maintenance activity, known vulnerabilities and install scripts."},
+            {"step": 4, "name": "Define a narrow adapter", "detail": "Expose only the requested functions through Minin's common capability contract."},
+            {"step": 5, "name": "Sandbox and test", "detail": "Run tests in an isolated environment without secrets, personal files or unrestricted network access."},
+            {"step": 6, "name": "Apply permissions", "detail": "Set information, assistance, confirmation or restricted permission levels."},
+            {"step": 7, "name": "Register and monitor", "detail": "Record version, provenance, health checks, permissions and rollback information."}
+        ],
+        "automatic_execution": False,
+        "requires_human_review": True,
+        "status": "plan_only"
+    }
+
+@router.get("/events")
+def list_events(request: Request):
+    user_id = _user_id(request)
+    db = SessionLocal()
+    try:
+        rows = db.query(CapabilityEvent).filter_by(user_id=user_id).order_by(CapabilityEvent.created_at.desc()).limit(100).all()
+        return {"events": [{"id": x.id, "capability_id": x.capability_id, "action": x.action,
+                            "detail": json.loads(x.detail or "{}"),
+                            "created_at": x.created_at.isoformat() if x.created_at else None} for x in rows]}
+    finally:
+        db.close()
