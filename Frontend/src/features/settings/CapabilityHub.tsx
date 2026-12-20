@@ -14,7 +14,7 @@ type Candidate = {
 type SavedCapability = Candidate & { id: number; status: string }
 
 const sourceNames: Record<string, string> = {
-  github: 'GitHub', npm: 'npm', huggingface: 'Hugging Face', mcp: 'MCP Registry',
+  github: 'GitHub', local_tools: 'Local Tools', npm: 'npm', huggingface: 'Hugging Face', mcp: 'MCP Registry',
   docker: 'Docker Hub', apis_io: 'APIs.io', postman: 'Postman', pypi: 'PyPI', openvsx: 'Open VSX',
   gitlab: 'GitLab', nuget: 'NuGet', crates: 'crates.io', maven: 'Maven Central', rubygems: 'RubyGems',
 }
@@ -183,7 +183,6 @@ export default function CapabilityHub() {
           <option value="apis_io">APIs.io</option>
           <option value="postman">Postman</option>
           <option value="pypi">PyPI</option>
-          <option value="openvsx">Open VSX</option>
         </select>
         <button type="button" onClick={() => void search()} disabled={busy}
           className="rounded-lg bg-emerald-300 px-4 py-2 font-mono text-xs font-semibold text-emerald-950 disabled:opacity-50">
