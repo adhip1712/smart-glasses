@@ -93,6 +93,9 @@ def validate_adapter(payload: dict[str, Any]) -> dict[str, Any]:
         raise CapabilityRuntimeError("Only read-only GET adapters are enabled in this runtime.")
     base_url = str(payload.get("base_url") or "").strip()
     host, _ = _public_https_host(base_url)
+    parsed_base = urllib.parse.urlsplit(base_url)
+    if parsed_base.query or parsed_base.fragment:
+        raise CapabilityRuntimeError("Base URL cannot contain a query or fragment.")
     allowed_hosts = payload.get("allowed_hosts")
     if not isinstance(allowed_hosts, list) or host not in {str(x).casefold() for x in allowed_hosts}:
         raise CapabilityRuntimeError("The exact HTTPS host must be explicitly listed in allowed_hosts.")
@@ -193,8 +196,14 @@ def save_adapter(payload: dict[str, Any]) -> dict[str, Any]:
         adapters = []
     existing = next((i for i, item in enumerate(adapters) if item.get("id") == adapter["id"]), None)
     if existing is None:
+        adapter["version"] = 1
+        adapter["previous_definition"] = None
         adapters.append(adapter)
     else:
+        previous = {key: value for key, value in adapters[existing].items()
+                    if key not in {"version", "previous_definition", "last_health", "last_checked_at", "last_error"}}
+        adapter["version"] = int(adapters[existing].get("version") or 1) + 1
+        adapter["previous_definition"] = previous
         adapters[existing] = adapter
     _atomic_json(ADAPTERS_FILE, adapters[-100:])
     return {"success": True, "adapter": adapter, "saved": True}
@@ -334,3 +343,22 @@ def import_openapi(spec_url: str) -> dict[str, Any]:
     return {"success": True, "generated": len(generated), "skipped": skipped,
             "adapters": generated, "executed": False,
             "note": "GET-only adapter definitions generated. Each operation still requires an explicit test."}
+
+
+def rollback_local_adapter(adapter_id: str) -> dict[str, Any]:
+    adapters = _read_json(ADAPTERS_FILE, [])
+    if not isinstance(adapters, list):
+        adapters = []
+    index = next((i for i, item in enumerate(adapters) if item.get("id") == adapter_id), None)
+    if index is None:
+        raise CapabilityRuntimeError("Adapter not found.")
+    previous = adapters[index].get("previous_definition")
+    if not isinstance(previous, dict):
+        raise CapabilityRuntimeError("No previous local adapter version is available.")
+    current = {key: value for key, value in adapters[index].items()
+               if key not in {"version", "previous_definition", "last_health", "last_checked_at", "last_error"}}
+    previous["version"] = int(adapters[index].get("version") or 1) + 1
+    previous["previous_definition"] = current
+    adapters[index] = previous
+    _atomic_json(ADAPTERS_FILE, adapters)
+    return {"success": True, "adapter": previous, "rolled_back": True}
