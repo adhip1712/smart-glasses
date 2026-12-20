@@ -349,19 +349,20 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(200 if result.get("installed") else 503, result)
         if path == "/browser/inspect":
             try:
-                managed = browser_session_status()
-                if managed.get("connected"):
-                    result = inspect_browser_page()
-                    result["automation_mode"] = "playwright"
-                    return self.reply(200, result)
-                # The user's everyday Chrome profile is not Minin's isolated
-                # Playwright profile. Inspect that real browser window through UIA.
-                result = inspect_active_website()
-                if result.get("success"):
-                    result["automation_mode"] = "windows_uia"
-                    result["message"] = "Inspected the active browser window using Windows UI Automation. Playwright starts separately when a managed browser action is requested."
-                    return self.reply(200, result)
-                return self.reply(409, result)
+                # Inspection is an explicit browser action: start Minin's
+                # isolated Playwright session if it has not been launched yet.
+                # The everyday Chrome profile remains untouched.
+                managed = browser_session_status(allow_launch=True)
+                if not managed.get("connected"):
+                    return self.reply(503, {
+                        "success": False,
+                        "error": managed.get("error") or "Minin could not start its managed Playwright browser.",
+                    })
+                result = inspect_browser_page()
+                result["automation_mode"] = "playwright"
+                result["browser"] = managed.get("browser") or result.get("browser")
+                result["message"] = "Connected to Minin's managed Playwright browser."
+                return self.reply(200, result)
             except RuntimeError as e:
                 return self.reply(503, {"success": False, "error": str(e)})
         if path == "/research/health":
