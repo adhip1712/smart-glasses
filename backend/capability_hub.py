@@ -40,7 +40,6 @@ SOURCES = [
     {"id": "apis_io", "name": "APIs.io", "kind": "api_catalogue", "mode": "live_search", "url": "https://apis.io", "description": "API discovery catalogue; open its directory to inspect listings."},
     {"id": "postman", "name": "Postman API Network", "kind": "api_catalogue", "mode": "live_search", "url": "https://www.postman.com/explore", "description": "Public API collections; publisher and credential requirements must be checked."},
     {"id": "pypi", "name": "PyPI", "kind": "python_packages", "mode": "catalogue_link", "url": "https://pypi.org", "description": "Python packages. Search results are linked to the official package index."},
-    {"id": "openvsx", "name": "Open VSX", "kind": "extensions", "mode": "catalogue_link", "url": "https://open-vsx.org", "description": "Editor extensions and developer tools."},
 ]
 
 class CapabilityRecord(Base):
@@ -471,5 +470,315 @@ def list_events(request: Request):
         return {"events": [{"id": x.id, "capability_id": x.capability_id, "action": x.action,
                             "detail": json.loads(x.detail or "{}"),
                             "created_at": x.created_at.isoformat() if x.created_at else None} for x in rows]}
+    finally:
+        db.close()
+
+
+# ---------------------------------------------------------------------------
+# Universal capability contract, domain packs, permissions and memory.
+# This layer records intent and policy. It deliberately does not execute
+# packages or remote code on the cloud API process.
+# ---------------------------------------------------------------------------
+
+class CapabilityMemory(Base):
+    __tablename__ = "minin_capability_memory"
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(String(64), nullable=False, index=True)
+    memory_key = Column(String(120), nullable=False, index=True)
+    category = Column(String(60), nullable=False, default="general")
+    value_json = Column(Text, nullable=False, default="null")
+    updated_at = Column(DateTime, nullable=False, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+
+class CapabilityPermission(Base):
+    __tablename__ = "minin_capability_permissions"
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(String(64), nullable=False, index=True)
+    capability_id = Column(Integer, nullable=False, index=True)
+    scopes_json = Column(Text, nullable=False, default="[]")
+    updated_at = Column(DateTime, nullable=False, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+
+class CapabilityInstallRequest(Base):
+    __tablename__ = "minin_capability_install_requests"
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(String(64), nullable=False, index=True)
+    capability_id = Column(Integer, nullable=False, index=True)
+    status = Column(String(40), nullable=False, default="queued_for_local_review", index=True)
+    detail = Column(Text, nullable=False, default="{}")
+    created_at = Column(DateTime, nullable=False, default=datetime.utcnow)
+    updated_at = Column(DateTime, nullable=False, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+
+class CapabilityMemoryWrite(BaseModel):
+    key: str = Field(min_length=1, max_length=120)
+    category: str = Field(default="general", min_length=1, max_length=60)
+    value: Any
+
+
+class CapabilityPermissionsWrite(BaseModel):
+    scopes: list[str] = Field(default_factory=list, max_length=20)
+
+
+class CapabilityInstallStatus(BaseModel):
+    status: str = Field(pattern="^(installed|failed|cancelled)$")
+    detail: str = Field(default="", max_length=1000)
+
+
+ALLOWED_CAPABILITY_SCOPES = {
+    "read_public_data",
+    "read_local_files",
+    "write_local_files",
+    "control_browser",
+    "control_desktop",
+    "network_access",
+    "send_messages",
+    "manage_calendar",
+    "access_microphone",
+    "access_camera",
+}
+SENSITIVE_CAPABILITY_SCOPES = {
+    "write_local_files", "control_desktop", "send_messages",
+    "access_microphone", "access_camera",
+}
+DOMAIN_PACKS = [
+    {"id": "productivity", "name": "Productivity", "description": "Documents, notes, calendars, tasks and workflows.", "capability_types": ["api", "mcp_server", "local_tool"]},
+    {"id": "web_research", "name": "Web research", "description": "Search, source verification, summarisation and knowledge retrieval.", "capability_types": ["api", "mcp_server", "workflow"]},
+    {"id": "coding", "name": "Coding and development", "description": "Repositories, SDKs, build tools, test runners and developer environments.", "capability_types": ["package", "local_tool", "mcp_server"]},
+    {"id": "chess_learning", "name": "Chess learning", "description": "Rules, legal-move validation, puzzles and post-game analysis; no unfair live-play assistance.", "capability_types": ["local_tool", "library", "engine"]},
+    {"id": "media", "name": "Media tools", "description": "Permitted audio, video, image and document processing.", "capability_types": ["local_tool", "package", "model"]},
+    {"id": "accessibility", "name": "Accessibility", "description": "Speech, transcription, OCR and assistive interfaces.", "capability_types": ["model", "local_tool", "api"]},
+    {"id": "maps_navigation", "name": "Maps and navigation", "description": "Map links, place lookup and route-related integrations.", "capability_types": ["api", "workflow"]},
+    {"id": "weather", "name": "Weather", "description": "Current conditions and forecasts from live data providers.", "capability_types": ["api", "mcp_server"]},
+    {"id": "shopping", "name": "Shopping", "description": "Product discovery and comparison; purchases require a separate user confirmation.", "capability_types": ["api", "workflow"]},
+    {"id": "communication", "name": "Communication", "description": "Email, messaging and calling integrations; sending requires user confirmation.", "capability_types": ["api", "mcp_server", "workflow"]},
+]
+
+
+def _json_value(raw: str, fallback):
+    try:
+        return json.loads(raw)
+    except (TypeError, ValueError):
+        return fallback
+
+
+def _permission_json(row: CapabilityPermission | None) -> list[str]:
+    if not row:
+        return []
+    value = _json_value(row.scopes_json, [])
+    return value if isinstance(value, list) else []
+
+
+@router.get("/contract")
+def get_capability_contract(request: Request):
+    _user_id(request)
+    return {
+        "contract_version": "1.0",
+        "required_fields": ["id", "name", "version", "kind", "source", "entrypoint", "operations", "permissions", "runtime"],
+        "runtime_values": ["metadata_only", "local_process", "http_api", "mcp"],
+        "lifecycle": ["discovered", "pending_review", "approved", "queued_for_local_review", "installed", "disabled", "failed"],
+        "permission_scopes": sorted(ALLOWED_CAPABILITY_SCOPES),
+        "sensitive_scopes": sorted(SENSITIVE_CAPABILITY_SCOPES),
+        "execution_policy": "Remote catalogue code is never executed by the cloud API. Local installation and execution must be handled by a separately sandboxed desktop agent.",
+    }
+
+
+@router.get("/packs")
+def get_domain_packs(request: Request):
+    _user_id(request)
+    return {"packs": DOMAIN_PACKS, "count": len(DOMAIN_PACKS)}
+
+
+@router.get("/manifest")
+def get_capability_manifest(request: Request):
+    user_id = _user_id(request)
+    db = SessionLocal()
+    try:
+        rows = db.query(CapabilityRecord).filter_by(user_id=user_id, status="approved").order_by(CapabilityRecord.updated_at.desc()).limit(200).all()
+        permissions = db.query(CapabilityPermission).filter_by(user_id=user_id).all()
+        permission_map = {item.capability_id: _permission_json(item) for item in permissions}
+        manifest = []
+        for row in rows:
+            metadata = _json_value(row.metadata_json, {})
+            manifest.append({
+                "contract_version": "1.0",
+                "id": f"{row.source}:{row.external_id}",
+                "registry_id": row.id,
+                "name": row.title,
+                "version": str(metadata.get("version") or "unknown") if isinstance(metadata, dict) else "unknown",
+                "kind": row.kind,
+                "source": row.source,
+                "entrypoint": {"type": "external_reference", "url": row.url},
+                "operations": [],
+                "permissions": permission_map.get(row.id, []),
+                "runtime": "metadata_only",
+                "status": row.status,
+                "metadata": metadata,
+            })
+        return {"contract_version": "1.0", "capabilities": manifest}
+    finally:
+        db.close()
+
+
+@router.get("/memory")
+def list_capability_memory(request: Request):
+    user_id = _user_id(request)
+    db = SessionLocal()
+    try:
+        rows = db.query(CapabilityMemory).filter_by(user_id=user_id).order_by(CapabilityMemory.updated_at.desc()).limit(300).all()
+        return {"memory": [{"key": row.memory_key, "category": row.category,
+                            "value": _json_value(row.value_json, None),
+                            "updated_at": row.updated_at.isoformat() if row.updated_at else None}
+                           for row in rows]}
+    finally:
+        db.close()
+
+
+@router.put("/memory")
+def write_capability_memory(payload: CapabilityMemoryWrite, request: Request):
+    user_id = _user_id(request)
+    encoded = json.dumps(payload.value, ensure_ascii=False)
+    if len(encoded) > 8000:
+        raise HTTPException(status_code=413, detail="Capability memory entries are limited to 8 KB.")
+    db = SessionLocal()
+    try:
+        row = db.query(CapabilityMemory).filter_by(user_id=user_id, memory_key=payload.key).first()
+        if row:
+            row.category = payload.category.strip().lower()
+            row.value_json = encoded
+        else:
+            row = CapabilityMemory(user_id=user_id, memory_key=payload.key,
+                                   category=payload.category.strip().lower(), value_json=encoded)
+            db.add(row)
+        _event(db, user_id, None, "memory_updated", {"key": payload.key, "category": payload.category})
+        db.commit()
+        return {"saved": True, "key": payload.key}
+    finally:
+        db.close()
+
+
+@router.delete("/memory/{memory_key}")
+def delete_capability_memory(memory_key: str, request: Request):
+    user_id = _user_id(request)
+    db = SessionLocal()
+    try:
+        row = db.query(CapabilityMemory).filter_by(user_id=user_id, memory_key=memory_key).first()
+        if not row:
+            raise HTTPException(status_code=404, detail="Memory entry not found.")
+        db.delete(row)
+        _event(db, user_id, None, "memory_deleted", {"key": memory_key})
+        db.commit()
+        return {"deleted": True, "key": memory_key}
+    finally:
+        db.close()
+
+
+@router.get("/registry/{capability_id}/permissions")
+def get_capability_permissions(capability_id: int, request: Request):
+    user_id = _user_id(request)
+    db = SessionLocal()
+    try:
+        capability = db.query(CapabilityRecord).filter_by(id=capability_id, user_id=user_id).first()
+        if not capability:
+            raise HTTPException(status_code=404, detail="Capability not found.")
+        row = db.query(CapabilityPermission).filter_by(user_id=user_id, capability_id=capability_id).first()
+        return {"capability_id": capability_id, "scopes": _permission_json(row)}
+    finally:
+        db.close()
+
+
+@router.put("/registry/{capability_id}/permissions")
+def set_capability_permissions(capability_id: int, payload: CapabilityPermissionsWrite, request: Request):
+    user_id = _user_id(request)
+    scopes = sorted(set(payload.scopes))
+    unknown = set(scopes) - ALLOWED_CAPABILITY_SCOPES
+    if unknown:
+        raise HTTPException(status_code=422, detail="Unsupported permission scopes: " + ", ".join(sorted(unknown)))
+    db = SessionLocal()
+    try:
+        capability = db.query(CapabilityRecord).filter_by(id=capability_id, user_id=user_id).first()
+        if not capability:
+            raise HTTPException(status_code=404, detail="Capability not found.")
+        if capability.status != "approved":
+            raise HTTPException(status_code=409, detail="Approve the capability before granting permissions.")
+        row = db.query(CapabilityPermission).filter_by(user_id=user_id, capability_id=capability_id).first()
+        if row:
+            row.scopes_json = json.dumps(scopes)
+        else:
+            db.add(CapabilityPermission(user_id=user_id, capability_id=capability_id, scopes_json=json.dumps(scopes)))
+        _event(db, user_id, capability_id, "permissions_updated",
+               {"scopes": scopes, "sensitive_scopes": sorted(set(scopes) & SENSITIVE_CAPABILITY_SCOPES)})
+        db.commit()
+        return {"capability_id": capability_id, "scopes": scopes,
+                "sensitive_scopes_require_confirmation": sorted(set(scopes) & SENSITIVE_CAPABILITY_SCOPES)}
+    finally:
+        db.close()
+
+
+@router.post("/registry/{capability_id}/install-request")
+def request_local_install(capability_id: int, request: Request):
+    user_id = _user_id(request)
+    db = SessionLocal()
+    try:
+        capability = db.query(CapabilityRecord).filter_by(id=capability_id, user_id=user_id).first()
+        if not capability:
+            raise HTTPException(status_code=404, detail="Capability not found.")
+        if capability.status != "approved":
+            raise HTTPException(status_code=409, detail="Only approved capabilities can be queued for local review.")
+        existing = db.query(CapabilityInstallRequest).filter_by(
+            user_id=user_id, capability_id=capability_id, status="queued_for_local_review"
+        ).first()
+        if existing:
+            return {"request_id": existing.id, "status": existing.status, "already_queued": True,
+                    "execution_started": False}
+        row = CapabilityInstallRequest(user_id=user_id, capability_id=capability_id,
+                                       status="queued_for_local_review",
+                                       detail=json.dumps({"source": capability.source, "url": capability.url}))
+        db.add(row)
+        db.flush()
+        _event(db, user_id, capability_id, "install_queued_for_local_review", {"request_id": row.id})
+        db.commit()
+        return {"request_id": row.id, "status": row.status, "already_queued": False,
+                "execution_started": False,
+                "note": "Waiting for the authenticated Minin Desktop agent to review and install this capability in an isolated environment."}
+    finally:
+        db.close()
+
+
+@router.get("/install-queue")
+def get_local_install_queue(request: Request):
+    user_id = _user_id(request)
+    db = SessionLocal()
+    try:
+        rows = db.query(CapabilityInstallRequest).filter_by(user_id=user_id).order_by(CapabilityInstallRequest.created_at.desc()).limit(100).all()
+        output = []
+        for row in rows:
+            capability = db.query(CapabilityRecord).filter_by(id=row.capability_id, user_id=user_id).first()
+            if capability:
+                output.append({"request_id": row.id, "status": row.status,
+                               "capability": _record_json(capability),
+                               "detail": _json_value(row.detail, {})})
+        return {"requests": output}
+    finally:
+        db.close()
+
+
+@router.patch("/install-queue/{request_id}")
+def update_local_install_status(request_id: int, payload: CapabilityInstallStatus, request: Request):
+    user_id = _user_id(request)
+    db = SessionLocal()
+    try:
+        row = db.query(CapabilityInstallRequest).filter_by(id=request_id, user_id=user_id).first()
+        if not row:
+            raise HTTPException(status_code=404, detail="Install request not found.")
+        if row.status not in {"queued_for_local_review", "installed", "failed"}:
+            raise HTTPException(status_code=409, detail="This install request can no longer be changed.")
+        row.status = payload.status
+        row.detail = json.dumps({"message": payload.detail[:1000]})
+        _event(db, user_id, row.capability_id, "local_install_status_changed",
+               {"request_id": request_id, "status": payload.status})
+        db.commit()
+        return {"request_id": request_id, "status": row.status,
+                "note": "This records the local agent's result; it does not execute software on the cloud server."}
     finally:
         db.close()
