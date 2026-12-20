@@ -72,14 +72,30 @@ function playBrowserSpeech(text: string, run: number, onStarted: () => void): Pr
     utterance.rate = 1
     utterance.pitch = 1
     utterance.volume = 1
-    utterance.onstart = onStarted
+    let started = false
+    utterance.onstart = () => {
+      started = true
+      onStarted()
+    }
     utterance.onend = () => resolve()
     utterance.onerror = (event) => {
       if (event.error === 'canceled' || event.error === 'interrupted' || run !== speechRun) resolve()
       else reject(new Error(event.error || 'Browser speech failed.'))
     }
-    window.speechSynthesis.resume()
+    // Some Chromium builds leave speech synthesis paused after tab focus or
+    // an interrupted utterance. Resume twice around queueing and fail visibly
+    // if the browser never starts the announcement.
+    try { window.speechSynthesis.cancel() } catch { /* continue with fresh utterance */ }
+    try { window.speechSynthesis.resume() } catch { /* browser may resume on speak */ }
     window.speechSynthesis.speak(utterance)
+    window.setTimeout(() => {
+      if (!started && run === speechRun) {
+        try { window.speechSynthesis.resume() } catch { /* report via the utterance event */ }
+      }
+    }, 250)
+    window.setTimeout(() => {
+      if (!started && run === speechRun) reject(new Error('The browser did not start speech. Check the tab audio and browser voice permissions.'))
+    }, 2500)
   })
 }
 
