@@ -167,6 +167,23 @@ const COMMON_DOMAINS = [
   'spotify.com', 'discord.com', 'x.com', 'instagram.com', 'whatsapp.com', 'twitch.tv',
   'gmail.com', 'notion.so', 'canva.com', 'maps.google.com', 'chess.com', 'geoguessr.com',
 ]
+function normalizedControlDistance(a: string, b: string): number {
+  const left = a.toLocaleLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()
+  const right = b.toLocaleLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()
+  if (!left || !right) return 99
+  const rows = Array.from({ length: right.length + 1 }, (_, i) => i)
+  for (let i = 1; i <= left.length; i++) {
+    let diagonal = rows[0]
+    rows[0] = i
+    for (let j = 1; j <= right.length; j++) {
+      const above = rows[j]
+      rows[j] = Math.min(rows[j] + 1, rows[j - 1] + 1, diagonal + (left[i - 1] === right[j - 1] ? 0 : 1))
+      diagonal = above
+    }
+  }
+  return rows[right.length]
+}
+
 function domainDistance(a: string, b: string): number {
   const row = Array.from({ length: b.length + 1 }, (_, i) => i)
   for (let i = 1; i <= a.length; i++) {
@@ -724,17 +741,25 @@ export async function executeAiWindowsAgent(input: string, readinessOnly = false
           String(item.name || '').trim().toLocaleLowerCase() === directClickTarget.toLocaleLowerCase() &&
           clickableTypes.has(String(item.control_type || '').toLocaleLowerCase())
         )
-        if (exactTargets.length > 1) {
-          return { handled: true, message: 'I found multiple controls named "' + directClickTarget + '". I will not guess which one you meant.' }
+        const normalizedRequest = directClickTarget.replace(/[^a-z0-9]+/gi, ' ').trim()
+        const fuzzyCandidates = exactTargets.length ? [] : controls
+          .filter((item: any) => item.enabled !== false && clickableTypes.has(String(item.control_type || '').toLocaleLowerCase()))
+          .map((item: any) => ({ item, distance: normalizedControlDistance(directClickTarget, String(item.name || '')) }))
+          .filter((entry: any) => entry.distance === 1 && normalizedRequest.length >= 6)
+          .sort((a: any, b: any) => a.distance - b.distance)
+        const bestFuzzy = fuzzyCandidates.length === 1 ? [fuzzyCandidates[0].item] : []
+        const selectedTargets = exactTargets.length ? exactTargets : bestFuzzy
+        if (exactTargets.length > 1 || (!exactTargets.length && fuzzyCandidates.length > 1)) {
+          return { handled: true, message: 'I found more than one possible control matching "' + directClickTarget + '". I will not guess which one you meant.' }
         }
-        if (exactTargets.length === 0 && isWebsite && hasSignInControl) {
+        if (selectedTargets.length === 0 && isWebsite && hasSignInControl) {
           return { handled: true, message: 'I could not find "' + directClickTarget + '" on the current page. It shows sign-in controls; if this feature requires an account, sign in yourself in the selected Chrome profile and try again.' }
         }
-        if (exactTargets.length === 1) {
+        if (selectedTargets.length === 1) {
           stage = 'checking the action policy'
           const policyMessage = await integrityMessage(goal, activityContext)
           if (policyMessage) return { handled: true, message: policyMessage }
-          const target = exactTargets[0]
+          const target = selectedTargets[0]
           stage = 'clicking "' + directClickTarget + '"'
           const clicked = await companionJson('/ui/action', 'POST', {
             window_id: windowId,
