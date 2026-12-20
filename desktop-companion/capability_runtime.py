@@ -141,12 +141,17 @@ def runtime_health() -> dict[str, Any]:
         tools.append({"id": executable, "description": description, "available": bool(path), "path": path or ""})
     adapters = _read_json(ADAPTERS_FILE, [])
     queue = _read_json(REVIEW_FILE, [])
+    health = {"healthy": 0, "failed": 0, "unknown": 0}
+    for adapter in adapters if isinstance(adapters, list) else []:
+        state = adapter.get("last_health") or "unknown"
+        health[state if state in health else "unknown"] += 1
     return {
         "success": True,
         "runtime": "minin-declarative-local-v1",
         "execution_policy": "No third-party code execution; HTTPS GET adapters only; private network targets blocked.",
         "local_tools": tools,
         "adapter_count": len(adapters) if isinstance(adapters, list) else 0,
+        "adapter_health": health,
         "pending_review_count": len(queue) if isinstance(queue, list) else 0,
         "monitoring": auto_monitor_status(),
     }
