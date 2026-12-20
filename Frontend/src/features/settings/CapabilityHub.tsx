@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { apiFetch, readJson } from '../../services/api'
+import { companionRequest } from '../../services/companion'
 
 type Candidate = {
   id: string | number
@@ -33,6 +34,7 @@ export default function CapabilityHub() {
   const [memoryKey, setMemoryKey] = useState('')
   const [memoryValue, setMemoryValue] = useState('')
   const [installQueue, setInstallQueue] = useState<{ request_id: number; status: string; capability: Candidate }[]>([])
+  const [runtimeInfo, setRuntimeInfo] = useState<{ runtime?: string; local_tools?: { id: string; description: string; available: boolean }[]; adapter_count?: number; pending_review_count?: number } | null>(null)
 
   const loadRegistry = async () => {
     try {
@@ -79,6 +81,22 @@ export default function CapabilityHub() {
       setStatus(data?.note || 'Queued for local review. No code has been executed.')
       await loadEcosystem()
     } catch (error) { setStatus(error instanceof Error ? error.message : 'Could not queue local review.') }
+  }
+
+  const checkLocalRuntime = async () => {
+    try {
+      const data = await companionRequest<{ runtime?: string; local_tools?: { id: string; description: string; available: boolean }[]; adapter_count?: number; pending_review_count?: number }>('/capabilities/runtime')
+      setRuntimeInfo(data)
+      setStatus('Minin local capability runtime connected.')
+    } catch (error) { setStatus(error instanceof Error ? error.message : 'Could not connect to Minin Desktop.') }
+  }
+
+  const syncLocalQueue = async () => {
+    try {
+      const data = await companionRequest<{ imported?: number; pending?: number; executed?: boolean }>('/capabilities/review-queue', 'POST', { requests: installQueue })
+      setStatus((data.imported || 0) + ' review requests synced to Minin Desktop. No software was installed or executed.')
+      await checkLocalRuntime()
+    } catch (error) { setStatus(error instanceof Error ? error.message : 'Could not sync the local review queue.') }
   }
 
   const saveMemory = async () => {
@@ -257,6 +275,7 @@ export default function CapabilityHub() {
       <div className="space-y-2">
         <div className="font-mono text-[10px] uppercase tracking-widest text-white/40">Local install review queue · {installQueue.length}</div>
         {installQueue.length === 0 && <p className="font-mono text-[10px] text-white/35">No local install requests queued.</p>}
+        {installQueue.length > 0 && <button type="button" onClick={() => void syncLocalQueue()} className="rounded-lg border border-emerald-300/25 px-3 py-2 font-mono text-[10px] text-emerald-100">Sync review queue to desktop</button>}
         {installQueue.map(item => <div key={item.request_id} className="rounded-lg border border-white/10 px-3 py-2 font-mono text-[10px] text-white/55">
           {item.capability.title} · {item.status}
         </div>)}
