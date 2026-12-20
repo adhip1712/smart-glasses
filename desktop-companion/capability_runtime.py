@@ -356,13 +356,10 @@ def import_openapi(spec_url: str) -> dict[str, Any]:
             skipped += 1
     if not generated:
         raise CapabilityRuntimeError("No safe, public GET operations could be generated from this specification.")
-    current = _read_json(ADAPTERS_FILE, [])
-    if not isinstance(current, list):
-        current = []
-    by_id = {item.get("id"): item for item in current if isinstance(item, dict)}
+    # Re-importing the same OpenAPI document creates a new local version and
+    # preserves the previous definition for rollback.
     for adapter in generated:
-        by_id[adapter["id"]] = adapter
-    _atomic_json(ADAPTERS_FILE, list(by_id.values())[-100:])
+        save_adapter(adapter)
     return {"success": True, "generated": len(generated), "skipped": skipped,
             "adapters": generated, "executed": False,
             "note": "GET-only adapter definitions generated. Each operation still requires an explicit test."}
