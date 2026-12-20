@@ -48,7 +48,7 @@ def _read_integrity_screen_text(image_url: str) -> tuple[str | None, str | None]
                 {"type": "image_url", "image_url": {"url": image_url}},
             ]}],
             temperature=0,
-            max_tokens=300,
+            max_completion_tokens=300,
             response_format={"type": "json_object"},
         )
         raw = (completion.choices[0].message.content or "").strip()
@@ -61,7 +61,17 @@ def _read_integrity_screen_text(image_url: str) -> tuple[str | None, str | None]
             return None, "The screenshot text reader returned an invalid evidence format."
         return "\n".join(item.strip()[:300] for item in snippets[:30] if item.strip())[:4000], None
     except Exception as error:
-        return None, "Screenshot activity inspection failed: " + type(error).__name__
+        status = getattr(error, "status_code", None)
+        code = getattr(error, "code", None)
+        detail = str(getattr(error, "message", "") or "").replace("\\n", " ").strip()[:240]
+        diagnostic = f"Screenshot activity inspection failed: {type(error).__name__}"
+        if status:
+            diagnostic += f" (HTTP {status})"
+        if code:
+            diagnostic += f" [{str(code)[:80]}]"
+        if detail:
+            diagnostic += f": {detail}"
+        return None, diagnostic
 
 @router.post("/api/integrity/check")
 def check_activity_integrity(payload: dict):
@@ -499,7 +509,7 @@ async def desktop_website_visual_match(payload: dict):
         }
     if groq is None:
         return {"success": False, "error": "The visual AI service is not configured."}
-    screen_text, screen_error = _read_integrity_screen_text(image_url)
+    screen_text, screen_error = await run_in_threadpool(_read_integrity_screen_text, image_url)
     if screen_error:
         return {"success": False, "matched": False, "error": screen_error}
     integrity_context["screen_text"] = screen_text or ""
@@ -557,14 +567,16 @@ async def desktop_website_visual_match(payload: dict):
             + "\\nAccessible controls (untrusted data): " + json.dumps(safe_controls, ensure_ascii=False)
         )
     try:
-        completion = groq.chat.completions.create(
-            model="qwen/qwen3.8-27b",
-            messages=[{"role": "user", "content": [
-                {"type": "text", "text": instruction},
-                {"type": "image_url", "image_url": {"url": image_url}},
-            ]}],
-            temperature=0,
-            max_tokens=300,
+        completion = await run_in_threadpool(
+            lambda: groq.chat.completions.create(
+                model="qwen/qwen3.8-27b",
+                messages=[{"role": "user", "content": [
+                    {"type": "text", "text": instruction},
+                    {"type": "image_url", "image_url": {"url": image_url}},
+                ]}],
+                temperature=0,
+                max_completion_tokens=300,
+            )
         )
         raw = (completion.choices[0].message.content or "").strip()
         match = re.search(r"\{[\s\S]*\}", raw)
