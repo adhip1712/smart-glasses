@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import json
 import re
 import sys
@@ -418,17 +419,36 @@ async def desktop_agent_plan(payload: dict):
         "\nPREVIOUS ACTIONS: " + json.dumps(history[-8:], ensure_ascii=False)
     )
     try:
-        completion = await run_in_threadpool(
-            lambda: groq.chat.completions.create(
-                model="qwen/qwen3.8-27b",
-                messages=[{"role": "user", "content": [
-                    {"type": "text", "text": instruction},
-                    {"type": "image_url", "image_url": {"url": image_url}},
-                ]}],
-                temperature=0,
-                max_tokens=450,
-            )
-        )
+        completion = None
+        for attempt in range(2):
+            try:
+                completion = await run_in_threadpool(
+                    lambda: groq.chat.completions.create(
+                        model="qwen/qwen3.8-27b",
+                        messages=[{"role": "user", "content": [
+                            {"type": "text", "text": instruction},
+                            {"type": "image_url", "image_url": {"url": image_url}},
+                        ]}],
+                        temperature=0,
+                        max_tokens=450,
+                    )
+                )
+                break
+            except Exception as error:
+                status = getattr(error, "status_code", None)
+                code = str(getattr(error, "code", "") or "").casefold()
+                rate_limited = status == 429 or "ratelimit" in type(error).__name__.casefold() or "rate_limit" in code
+                if not rate_limited:
+                    raise
+                if attempt == 1:
+                    return {
+                        "success": False,
+                        "error": "The AI planner is temporarily rate-limited. No website action was taken. Wait briefly and try the command again.",
+                        "retryable": True,
+                    }
+                await asyncio.sleep(1.2)
+        if completion is None:
+            return {"success": False, "error": "The AI planner did not return a response. No action was taken.", "retryable": True}
         raw = (completion.choices[0].message.content or "").strip()
         match = re.search(r"\{[\s\S]*\}", raw)
         if not match:
