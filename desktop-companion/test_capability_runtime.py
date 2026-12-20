@@ -88,5 +88,42 @@ class CapabilityRuntimeTests(unittest.TestCase):
             runtime.REVIEW_FILE.unlink(missing_ok=True)
 
 
+    def test_api_credential_never_returns_secret(self):
+        class FakeWinCred:
+            CRED_TYPE_GENERIC = 1
+            CRED_PERSIST_LOCAL_MACHINE = 2
+            def __init__(self): self.items = {}
+            def CredWrite(self, item, flags): self.items[item["TargetName"]] = item["CredentialBlob"]
+            def CredRead(self, target, kind, flags):
+                if target not in self.items: raise RuntimeError(1168)
+                return {"CredentialBlob": self.items[target]}
+            def CredDelete(self, target, kind, flags):
+                if target not in self.items: raise RuntimeError(1168)
+                del self.items[target]
+        fake = FakeWinCred()
+        with patch.object(runtime, "_win_credential_manager", return_value=fake):
+            saved = runtime.save_api_credential("demo-weather", "secret-value", "header", "X-API-Key")
+            listed = runtime._read_api_credential("demo-weather")
+            summary = runtime.list_api_credentials()
+            self.assertTrue(saved["stored"])
+            self.assertEqual(listed["secret"], "secret-value")
+            self.assertNotIn("secret-value", str(summary))
+            self.assertTrue(summary["credentials"][0]["has_credential"])
+            deleted = runtime.delete_api_credential("demo-weather")
+            self.assertTrue(deleted["deleted"])
+
+    def test_reject_reserved_credential_header(self):
+        class FakeWinCred:
+            CRED_TYPE_GENERIC = 1
+            CRED_PERSIST_LOCAL_MACHINE = 2
+        with patch.object(runtime, "_win_credential_manager", return_value=FakeWinCred()):
+            with self.assertRaises(runtime.CapabilityRuntimeError):
+                runtime.save_api_credential("demo-weather", "secret", "header", "Host")
+
+    def test_reject_invalid_credential_id(self):
+        with self.assertRaises(runtime.CapabilityRuntimeError):
+            runtime.save_api_credential("../bad", "secret")
+
+
 if __name__ == "__main__":
     unittest.main()

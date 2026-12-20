@@ -17,7 +17,7 @@ from browser_launcher import (
     remove_chrome_profile_exception,
 )
 from updater import CURRENT_VERSION, check_for_update, install_latest_update
-from capability_runtime import runtime_health, import_review_queue, list_adapters, save_adapter, run_adapter, import_openapi, rollback_local_adapter, auto_monitor_status, set_auto_monitor, start_auto_monitor
+from capability_runtime import runtime_health, import_review_queue, list_adapters, save_adapter, run_adapter, import_openapi, rollback_local_adapter, auto_monitor_status, set_auto_monitor, start_auto_monitor, list_api_credentials, save_api_credential, delete_api_credential
 try:
     from ui_automation import list_windows, inspect_window, inspect_active_website, activate_browser_tab, perform_action as perform_desktop_action, capture_window, click_window_point, hover_window_point, drag_window_points, save_sticky_note, pause_foreground_audio, resume_foreground_audio, Desktop as UIA_DESKTOP, automation_health as ui_automation_health
 except Exception as _uia_import_exc:
@@ -311,6 +311,7 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/health": return self.reply(200, {"success": True, "name": "Minin Desktop Automation" if os.environ.get("VN_EMBEDDED") == "1" else "Minin Desktop Automation", "version": CURRENT_VERSION, "embedded": os.environ.get("VN_EMBEDDED") == "1", "pid": os.getpid()})
         if path == "/capabilities/runtime": return self.reply(200, runtime_health())
         if path == "/capabilities/adapters": return self.reply(200, list_adapters())
+        if path == "/capabilities/credentials": return self.reply(200, list_api_credentials())
         if path == "/capabilities/monitoring": return self.reply(200, auto_monitor_status())
         if path == "/automation/health":
             inventory = browser_installation_status()
@@ -408,6 +409,14 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(200, result)
             if path == "/capabilities/adapters":
                 result = save_adapter(data)
+                return self.reply(200, result)
+            if path == "/capabilities/credentials":
+                result = save_api_credential(str(data.get("adapter_id") or ""), str(data.get("secret") or ""),
+                                             str(data.get("auth_type") or "bearer"),
+                                             str(data.get("header_name") or "Authorization"))
+                return self.reply(200, result)
+            if path == "/capabilities/credentials/delete":
+                result = delete_api_credential(str(data.get("adapter_id") or ""))
                 return self.reply(200, result)
             if path == "/capabilities/openapi/import":
                 result = import_openapi(str(data.get("spec_url") or ""))

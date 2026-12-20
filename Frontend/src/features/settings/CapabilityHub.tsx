@@ -14,6 +14,7 @@ type Candidate = {
 }
 type SavedCapability = Candidate & { id: number; status: string }
 type SavedAdapter = { id: number; capability_id: number; adapter_key: string; name: string; definition: Record<string, unknown>; version: number; status: string; health_status: string; rollback_available: boolean }
+type CredentialSummary = { adapter_id: string; has_credential: boolean; auth_type?: string | null; header_name?: string | null }
 
 const sourceNames: Record<string, string> = {
   github: 'GitHub', local_tools: 'Local Tools', npm: 'npm', huggingface: 'Hugging Face', mcp: 'MCP Registry',
@@ -44,6 +45,11 @@ export default function CapabilityHub() {
   const [adapterPath, setAdapterPath] = useState('/')
   const [openApiUrl, setOpenApiUrl] = useState('')
   const [monitoringCounts, setMonitoringCounts] = useState<Record<string, number>>({})
+  const [credentials, setCredentials] = useState<CredentialSummary[]>([])
+  const [credentialAdapter, setCredentialAdapter] = useState('')
+  const [credentialSecret, setCredentialSecret] = useState('')
+  const [credentialType, setCredentialType] = useState<'bearer' | 'header'>('bearer')
+  const [credentialHeader, setCredentialHeader] = useState('X-API-Key')
 
   const loadRegistry = async () => {
     try {
@@ -154,10 +160,40 @@ export default function CapabilityHub() {
     } catch (error) { setStatus(error instanceof Error ? error.message : 'Rollback failed.') }
   }
 
+  const loadLocalCredentials = async () => {
+    try {
+      const data = await companionRequest<{ credentials?: CredentialSummary[] }>('/capabilities/credentials')
+      setCredentials(data.credentials || [])
+    } catch { setCredentials([]) }
+  }
+
+  const saveLocalCredential = async () => {
+    if (!credentialAdapter || !credentialSecret.trim()) { setStatus('Choose an adapter and enter its API key.'); return }
+    try {
+      await companionRequest('/capabilities/credentials', 'POST', {
+        adapter_id: credentialAdapter, secret: credentialSecret,
+        auth_type: credentialType, header_name: credentialType === 'bearer' ? 'Authorization' : credentialHeader,
+      })
+      setCredentialSecret('')
+      setStatus('API credential stored locally in Windows Credential Manager. It was not sent to Minin’s server.')
+      await loadLocalCredentials()
+    } catch (error) { setStatus(error instanceof Error ? error.message : 'Could not save the local API credential.') }
+  }
+
+  const deleteLocalCredential = async (adapterId: string) => {
+    if (!window.confirm('Delete this API credential from Windows Credential Manager?')) return
+    try {
+      await companionRequest('/capabilities/credentials/delete', 'POST', { adapter_id: adapterId })
+      setStatus('Local API credential deleted.')
+      await loadLocalCredentials()
+    } catch (error) { setStatus(error instanceof Error ? error.message : 'Could not delete the API credential.') }
+  }
+
   const checkLocalRuntime = async () => {
     try {
       const data = await companionRequest<{ runtime?: string; local_tools?: { id: string; description: string; available: boolean }[]; adapter_count?: number; pending_review_count?: number }>('/capabilities/runtime')
       setRuntimeInfo(data)
+      await loadLocalCredentials()
       setStatus('Minin local capability runtime connected.')
     } catch (error) { setStatus(error instanceof Error ? error.message : 'Could not connect to Minin Desktop.') }
   }
@@ -344,6 +380,29 @@ export default function CapabilityHub() {
           </div>
           <div className="flex flex-wrap gap-2">{(runtimeInfo.local_tools || []).map(tool => <span key={tool.id} className="rounded border border-white/10 px-2 py-1 font-mono text-[9px] text-white/55">{tool.id}: {tool.available ? 'available' : 'not installed'}</span>)}</div>
         </> : <p className="font-mono text-[10px] text-white/35">Connect to Minin Desktop to inspect local tools and enable opt-in health monitoring.</p>}
+      </div>
+      <div className="space-y-3 rounded-lg border border-emerald-300/15 p-3">
+        <div className="font-mono text-[10px] uppercase tracking-widest text-emerald-100/80">Local API credential vault</div>
+        <p className="font-mono text-[9px] text-white/40">API keys are saved in Windows Credential Manager on this PC. Minin’s backend never receives the secret. Authenticated adapters are excluded from automatic health checks to avoid unexpected API usage.</p>
+        <select value={credentialAdapter} onChange={event => setCredentialAdapter(event.target.value)} className="w-full rounded-lg border border-white/15 bg-[#10291b] px-3 py-2 font-mono text-xs text-white">
+          <option value="">Choose an adapter</option>
+          {adapters.map(adapter => <option key={adapter.adapter_key} value={adapter.adapter_key}>{adapter.name}</option>)}
+        </select>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          <select value={credentialType} onChange={event => setCredentialType(event.target.value as 'bearer' | 'header')} className="rounded-lg border border-white/15 bg-[#10291b] px-3 py-2 font-mono text-xs text-white">
+            <option value="bearer">Bearer token</option><option value="header">Custom API-key header</option>
+          </select>
+          {credentialType === 'header' && <input value={credentialHeader} onChange={event => setCredentialHeader(event.target.value)} placeholder="X-API-Key" className="rounded-lg border border-white/15 bg-black/25 px-3 py-2 font-mono text-xs text-white" />}
+        </div>
+        <input type="password" autoComplete="off" value={credentialSecret} onChange={event => setCredentialSecret(event.target.value)} placeholder="Paste API key / token (stored locally only)" className="w-full rounded-lg border border-white/15 bg-black/25 px-3 py-2 font-mono text-xs text-white" />
+        <div className="flex flex-wrap gap-3">
+          <button type="button" onClick={() => void saveLocalCredential()} className="rounded-lg border border-emerald-300/25 px-3 py-2 font-mono text-[10px] text-emerald-100">Save credential locally</button>
+          <button type="button" onClick={() => void loadLocalCredentials()} className="font-mono text-[10px] text-white/60 underline">Refresh vault</button>
+        </div>
+        {credentials.filter(item => item.has_credential).map(item => <div key={item.adapter_id} className="flex items-center justify-between gap-2 rounded border border-white/10 px-2 py-2">
+          <span className="font-mono text-[10px] text-white/65">{item.adapter_id} · {item.auth_type === 'bearer' ? 'Bearer token' : item.header_name}</span>
+          <button type="button" onClick={() => void deleteLocalCredential(item.adapter_id)} className="font-mono text-[10px] text-amber-200 underline">Delete key</button>
+        </div>)}
       </div>
       <div className="space-y-2 rounded-lg border border-white/10 p-3">
         <div className="font-mono text-[10px] uppercase tracking-widest text-white/40">Automatic OpenAPI adapter builder</div>

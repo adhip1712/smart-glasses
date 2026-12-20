@@ -226,6 +226,108 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
 
 
 
+
+# API credentials are stored in the signed-in Windows user's Credential Manager.
+# No secret is written to adapter JSON, sent to the backend, or returned by list APIs.
+def _credential_target(adapter_id: str) -> str:
+    safe_id = str(adapter_id or "").strip()
+    if not safe_id or len(safe_id) > 80 or any(not (c.isalnum() or c in "-_") for c in safe_id):
+        raise CapabilityRuntimeError("A valid adapter ID is required for credentials.")
+    return "Minin.Capability." + safe_id
+
+
+def _win_credential_manager():
+    try:
+        import win32cred
+        return win32cred
+    except ImportError as exc:
+        raise CapabilityRuntimeError("Windows Credential Manager is unavailable. Reinstall Minin Desktop.") from exc
+
+
+def save_api_credential(adapter_id: str, secret: str, auth_type: str = "bearer",
+                        header_name: str = "Authorization") -> dict[str, Any]:
+    target = _credential_target(adapter_id)
+    secret = str(secret or "")
+    auth_type = str(auth_type or "bearer").lower()
+    header_name = str(header_name or "Authorization").strip()
+    if not secret or len(secret) > 4096 or any(ord(ch) < 32 or ord(ch) == 127 for ch in secret):
+        raise CapabilityRuntimeError("Enter a valid API key or token (maximum 4096 characters).")
+    if auth_type not in {"bearer", "header"}:
+        raise CapabilityRuntimeError("Authentication must be Bearer token or custom header.")
+    import re
+    if not re.fullmatch(r"[!#$%&'*+.^_|~0-9A-Za-z-]{1,80}", header_name):
+        raise CapabilityRuntimeError("The HTTP header name is invalid.")
+    if header_name.casefold() in {"host", "content-length", "connection", "cookie", "set-cookie",
+                                  "transfer-encoding", "proxy-authorization", "proxy-connection"}:
+        raise CapabilityRuntimeError("That HTTP header is reserved and cannot hold an API key.")
+    if auth_type == "bearer":
+        header_name = "Authorization"
+    wincred = _win_credential_manager()
+    payload = json.dumps({"auth_type": auth_type, "header_name": header_name, "secret": secret},
+                         ensure_ascii=False, separators=(",", ":"))
+    wincred.CredWrite({
+        "Type": wincred.CRED_TYPE_GENERIC,
+        "TargetName": target,
+        "UserName": "Minin API credential",
+        "CredentialBlob": payload,
+        "Comment": "Stored locally by Minin in Windows Credential Manager.",
+        "Persist": wincred.CRED_PERSIST_LOCAL_MACHINE,
+    }, 0)
+    return {"success": True, "adapter_id": adapter_id, "stored": True,
+            "storage": "Windows Credential Manager", "auth_type": auth_type,
+            "header_name": header_name}
+
+
+def _read_api_credential(adapter_id: str) -> dict[str, str] | None:
+    wincred = _win_credential_manager()
+    try:
+        record = wincred.CredRead(_credential_target(adapter_id), wincred.CRED_TYPE_GENERIC, 0)
+    except Exception as exc:
+        if getattr(exc, "winerror", None) == 1168 or (exc.args and exc.args[0] == 1168):
+            return None
+        raise CapabilityRuntimeError("Could not read the API credential from Windows Credential Manager.") from exc
+    try:
+        value = json.loads(record.get("CredentialBlob") or "{}")
+    except (TypeError, ValueError) as exc:
+        raise CapabilityRuntimeError("The saved API credential is invalid. Replace it in Minin settings.") from exc
+    if not isinstance(value, dict) or not value.get("secret"):
+        raise CapabilityRuntimeError("The saved API credential is invalid. Replace it in Minin settings.")
+    return {"auth_type": str(value.get("auth_type") or "bearer"),
+            "header_name": str(value.get("header_name") or "Authorization"),
+            "secret": str(value["secret"])}
+
+
+def list_api_credentials() -> dict[str, Any]:
+    adapters = _read_json(ADAPTERS_FILE, [])
+    output = []
+    for adapter in adapters if isinstance(adapters, list) else []:
+        adapter_id = str(adapter.get("id") or "")
+        try:
+            credential = _read_api_credential(adapter_id)
+            output.append({"adapter_id": adapter_id, "has_credential": bool(credential),
+                           "auth_type": credential["auth_type"] if credential else None,
+                           "header_name": credential["header_name"] if credential else None})
+        except CapabilityRuntimeError:
+            output.append({"adapter_id": adapter_id, "has_credential": False,
+                           "auth_type": None, "header_name": None, "available": False})
+    return {"success": True, "credentials": output,
+            "storage": "Windows Credential Manager; secrets are never returned."}
+
+
+def delete_api_credential(adapter_id: str) -> dict[str, Any]:
+    wincred = _win_credential_manager()
+    target = _credential_target(adapter_id)
+    try:
+        wincred.CredDelete(target, wincred.CRED_TYPE_GENERIC, 0)
+        deleted = True
+    except Exception as exc:
+        if getattr(exc, "winerror", None) == 1168 or (exc.args and exc.args[0] == 1168):
+            deleted = False
+        else:
+            raise CapabilityRuntimeError("Could not delete the API credential from Windows Credential Manager.") from exc
+    return {"success": True, "adapter_id": adapter_id, "deleted": deleted}
+
+
 def _record_adapter_health(adapter_id: str, status: str, error: str = "") -> None:
     adapters = _read_json(ADAPTERS_FILE, [])
     if not isinstance(adapters, list):
@@ -254,7 +356,14 @@ def run_adapter(adapter_id: str, confirmed: bool) -> dict[str, Any]:
     url = adapter["base_url"] + adapter["path"]
     if adapter["params"]:
         url += ("&" if "?" in url else "?") + urllib.parse.urlencode(adapter["params"])
-    request = urllib.request.Request(url, headers={"Accept": "application/json, text/plain", "User-Agent": "Minin-Local-Capability-Runtime/1.0"}, method="GET")
+    headers = {"Accept": "application/json, text/plain", "User-Agent": "Minin-Local-Capability-Runtime/1.0"}
+    credential = _read_api_credential(adapter_id)
+    if credential:
+        value = credential["secret"]
+        if credential["auth_type"] == "bearer":
+            value = "Bearer " + value
+        headers[credential["header_name"]] = value
+    request = urllib.request.Request(url, headers=headers, method="GET")
     opener = urllib.request.build_opener(_NoRedirect())
     try:
         with opener.open(request, timeout=8) as response:
@@ -417,6 +526,9 @@ def _auto_monitor_loop() -> None:
         for adapter in adapters if isinstance(adapters, list) else []:
             if not _MONITOR_STOP.is_set() and isinstance(adapter, dict):
                 try:
+                    # Background health checks never consume authenticated API quotas.
+                    if _read_api_credential(str(adapter.get("id") or "")):
+                        continue
                     run_adapter(str(adapter.get("id") or ""), True)
                 except Exception as exc:
                     _record_adapter_health(str(adapter.get("id") or ""), "failed", type(exc).__name__)
