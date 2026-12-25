@@ -17,20 +17,47 @@ except ImportError:
  from models import User
  from auth_api import _hash_password,_session_response
 router=APIRouter(prefix="/api/auth",tags=["social auth"])
-FRONT=os.getenv("OAUTH_FRONTEND_URL","https://minin-smart.vercel.app").rstrip("/")
+DEFAULT_FRONTEND="https://minin-smart.vercel.app"
+FRONT=os.getenv("OAUTH_FRONTEND_URL",DEFAULT_FRONTEND).rstrip("/")
+
+def _normalized_frontend_origin(value):
+ try:
+  candidate=(value or "").strip()
+  if candidate=="visionary-nexus://auth": return candidate
+  parsed=urlsplit(candidate)
+  if parsed.scheme not in ("http","https") or not parsed.hostname or parsed.username or parsed.password:
+   return None
+  if parsed.path not in ("","/") or parsed.query or parsed.fragment:
+   return None
+  port=parsed.port
+  host=parsed.hostname.lower()
+  if host=="onrender.com" or host.endswith(".onrender.com"):
+   return None
+  netloc=f"[{host}]" if ":" in host else host
+  if port is not None: netloc+=f":{port}"
+  return f"{parsed.scheme.lower()}://{netloc}"
+ except (TypeError,ValueError):
+  return None
 
 def allowed_frontend_origins():
- configured=[x.strip().rstrip("/") for x in os.getenv("OAUTH_ALLOWED_FRONTEND_ORIGINS","").split(",") if x.strip()]
- defaults=[FRONT,"https://heyminin.vercel.app","https://minin-smart.vercel.app","https://visionary-nexus-theta.vercel.app","https://visionary-vexus-adhip17122012-6679.vercel.app","https://visionary-vexus-git-main-adhip17122012-6679.vercel.app","http://localhost:8443","http://127.0.0.1:8443","http://localhost:5174","http://127.0.0.1:5174","visionary-nexus://auth"]
- return set(defaults+configured)
+ configured=os.getenv("OAUTH_ALLOWED_FRONTEND_ORIGINS","").split(",")
+ defaults=[DEFAULT_FRONTEND,"https://heyminin.vercel.app","https://visionary-nexus-theta.vercel.app","https://visionary-vexus-adhip17122012-6679.vercel.app","https://visionary-vexus-git-main-adhip17122012-6679.vercel.app","http://localhost:8443","http://127.0.0.1:8443","http://localhost:5173","http://127.0.0.1:5173","http://localhost:5174","http://127.0.0.1:5174","http://localhost:5175","http://127.0.0.1:5175","visionary-nexus://auth"]
+ configured_front=_normalized_frontend_origin(FRONT)
+ if configured_front and configured_front!="visionary-nexus://auth": defaults.append(configured_front)
+ allowed={x for x in (_normalized_frontend_origin(v) for v in [*defaults,*configured]) if x}
+ backend_origin=_normalized_frontend_origin(BACK)
+ if backend_origin: allowed.discard(backend_origin)
+ return allowed
 
 def safe_frontend_origin(value):
- candidate=(value or FRONT).strip().rstrip("/")
- parsed=urlsplit(candidate)
- origin=(parsed.scheme+"://"+parsed.netloc).rstrip("/") if parsed.scheme and parsed.netloc else ""
- if not ((parsed.scheme in ("http","https") or candidate == "visionary-nexus://auth") and parsed.path in ("","/") and not parsed.query and not parsed.fragment and origin in allowed_frontend_origins()):
-  return FRONT
- return origin
+ candidate=_normalized_frontend_origin(value)
+ if candidate and candidate in allowed_frontend_origins():
+  return candidate
+ fallback=_normalized_frontend_origin(FRONT)
+ backend_origin=_normalized_frontend_origin(BACK)
+ if fallback and fallback!="visionary-nexus://auth" and fallback!=backend_origin:
+  return fallback
+ return DEFAULT_FRONTEND
 
 def encode_oauth_state(frontend_origin):
  encoded=base64.urlsafe_b64encode(frontend_origin.encode("utf-8")).decode("ascii").rstrip("=")
@@ -43,7 +70,7 @@ def frontend_origin_from_state(state):
   decoded=base64.urlsafe_b64decode(encoded.encode("ascii")).decode("utf-8")
   return safe_frontend_origin(decoded)
  except Exception:
-  return FRONT
+  return safe_frontend_origin(FRONT)
 BACK=(os.getenv("RENDER_EXTERNAL_URL","").strip().rstrip("/") or os.getenv("OAUTH_BACKEND_URL","").strip().rstrip("/") or "http://localhost:8000")
 COOKIE="vn_oauth_state"
 CFG={"google":("GOOGLE_CLIENT_ID","GOOGLE_CLIENT_SECRET"),"facebook":("FACEBOOK_CLIENT_ID","FACEBOOK_CLIENT_SECRET"),"apple":("APPLE_CLIENT_ID","APPLE_CLIENT_SECRET"),"microsoft":("MICROSOFT_CLIENT_ID","MICROSOFT_CLIENT_SECRET"),"github":("GITHUB_CLIENT_ID","GITHUB_CLIENT_SECRET")}
